@@ -76,7 +76,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.018";
+      const WEEDTREE_VERSION = "5.2.020";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -409,8 +409,6 @@
       .my-strains-medical { white-space:nowrap; border:1px solid #999; border-radius:18px; padding:7px 13px; background:white; color:#434343; cursor:pointer; font:inherit; font-size:.86rem; }
       .my-strains-medical[aria-pressed="true"] { background:#434343; color:white; border-color:#434343; }
       .my-strains-item:hover, .my-strains-item.is-related-hover { background:rgba(67, 67, 67, .10); box-shadow:0 2px 8px rgba(0,0,0,.11); border-radius:4px; }
-      .my-strains-item-label { cursor:pointer; }
-      .my-strains-item-label:hover { text-decoration:underline; }
       .my-strains-graph-row { cursor:pointer; outline:none; }
       .my-strains-graph-label { font-size:.86rem; }
       .my-strains-graph-row .my-strains-graph-row-background { fill:transparent; }
@@ -425,9 +423,6 @@
       .my-strains-library-pane, .my-strains-graph-pane { min-width:0; min-height:0; }
       .my-strains-library-pane { border:1px solid #ddd; border-radius:7px; padding:8px; display:flex; flex-direction:column; overflow:hidden; }
       .my-strains-library-scroll { min-height:0; flex:1 1 auto; overflow-y:auto; overflow-x:hidden; scrollbar-gutter:stable; }
-      .my-strains-library-pane .my-strains-actions { margin-bottom:6px; }
-      .my-strains-library-pane .my-strains-actions input, .my-strains-library-pane .my-strains-actions select { flex:1 1 145px; }
-      .my-strains-library-pane #myStrainsSearch { flex:1 1 100%; }
       .my-strains-library-pane .my-strains-totals { margin:4px 0 8px; }
       .my-strains-graph-pane { border:1px solid #ddd; border-radius:7px; padding:10px 8px; overflow:auto; }
       .my-strains-graph-pane h3 { font-size:1rem; font-weight:600; margin:0 0 8px; }
@@ -438,9 +433,9 @@
       .my-strains-item-label { flex:1; min-width:0; font-size:.86rem; overflow-wrap:anywhere; }
       .my-strains-item-product { font-size:.75rem; color:#777; margin-top:2px; }
       .my-strains-rating { display:flex; flex-shrink:0; gap:3px; }
-      .my-strains-rating button { display:grid; place-items:center; width:29px; height:29px; border:1px solid #aaa; border-radius:50%; background:white; color:#666; cursor:pointer; padding:3px; }
+      .my-strains-rating button { display:grid; place-items:center; width:29px; height:29px; border:0; border-radius:4px; background:transparent; color:#666; cursor:pointer; padding:3px; }
       .my-strains-rating button svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; }
-      .my-strains-rating button[aria-pressed="true"] { border-color:#434343; color:#111; }
+      .my-strains-rating button[aria-pressed="true"] { color:#111; }
       .my-strains-rating button[data-rating="Good"][aria-pressed="true"] {background:#8cd82d;}
       .my-strains-rating button[data-rating="Meh"][aria-pressed="true"] {background:lightgray;}
       .my-strains-rating button[data-rating="Bad"][aria-pressed="true"] {background:#e6a1aa;}
@@ -1847,9 +1842,12 @@
         <h2 id="myStrainsTitle">My Strains</h2>
         <button id="myStrainsClose" class="btn" type="button" aria-label="Close My Strains">Close ×</button>
       </div>
-      <div class="my-strains-workspace">
-        <div class="my-strains-library-pane">
-          <div class="my-strains-actions">
+      <div class="my-strains-actions">
+        <select id="myStrainsSort" aria-label="Sort My Strains library">
+          <option value="abc">Sort: A–Z</option>
+          <option value="brand">Sort: Brand</option>
+          <option value="dominance">Sort: Dominance</option>
+        </select>
         <input id="myStrainsSearch" type="search" placeholder="Search strains or products" aria-label="Search strains or products" autocomplete="off" />
         <button id="myStrainsSelectedOnly" class="my-strains-medical" type="button" aria-pressed="false">My selections only</button>
         <button id="myStrainsMedical" class="my-strains-medical" type="button" aria-pressed="false">NZ Medical</button>
@@ -1860,12 +1858,9 @@
           <option value="indica">Indica dominant</option>
           <option value="balanced">Balanced</option>
         </select>
-        <select id="myStrainsSort" aria-label="Sort My Strains library">
-          <option value="abc">Sort: A–Z</option>
-          <option value="brand">Sort: Brand</option>
-          <option value="dominance">Sort: Dominance</option>
-        </select>
       </div>
+      <div class="my-strains-workspace">
+        <div class="my-strains-library-pane">
           <div id="myStrainsTotals" class="my-strains-totals" aria-live="polite"></div>
           <div class="my-strains-library-scroll"><div id="myStrainsList" class="my-strains-list"></div></div>
         </div>
@@ -2778,6 +2773,10 @@
           createLineageChart();
           setupStrainSearch();
           setupMyStrainsWorkspace();
+          if (new URLSearchParams(window.location.search).get("view") === "my-strains") {
+            // Deferred until after the initial chart-location restore callback.
+            window.requestAnimationFrame(() => setSelectionMode("my"));
+          }
         } catch (error) {
           showError(
             "WeedTree could not prepare its lineage chart. Please try again later.",
@@ -8383,6 +8382,7 @@
         "compare",
         "with",
         "add", // Additional compare strains, repeated once per selection.
+        "view", // My Strains view must not follow a selected-strain URL.
       ]);
 
       function encodeStrainUrlValue(strainName) {
@@ -8706,9 +8706,29 @@
 
       let previousLineageSelectionMode = "single";
 
+      const MY_STRAINS_VIEW_PARAMETER = "view";
+      const MY_STRAINS_VIEW_VALUE = "my-strains";
+
+      function syncMyStrainsViewUrl(open) {
+        const url = new URL(window.location.href);
+        if (open) {
+          url.searchParams.set(MY_STRAINS_VIEW_PARAMETER, MY_STRAINS_VIEW_VALUE);
+        } else if (url.searchParams.get(MY_STRAINS_VIEW_PARAMETER) === MY_STRAINS_VIEW_VALUE) {
+          url.searchParams.delete(MY_STRAINS_VIEW_PARAMETER);
+        } else {
+          return;
+        }
+        try {
+          window.history.replaceState(null, "", url.href);
+        } catch (error) {
+          console.warn("Unable to update My Strains URL", error);
+        }
+      }
+
       function closeMyStrainsWorkspace() {
         const popup = document.getElementById("myStrainsPopup");
         if (activePopup === popup) hidePopup(popup);
+        syncMyStrainsViewUrl(false);
         pageState.selectionMode = previousLineageSelectionMode;
         syncSelectionModeButtons();
       }
@@ -8723,6 +8743,8 @@
           closeHeaderMenu();
           renderMyStrainsLibrary();
           showPopup(document.getElementById("myStrainsPopup"));
+          renderMyStrainsGraph();
+          syncMyStrainsViewUrl(true);
           return;
         }
         if (pageState.selectionMode === "my") {
@@ -9780,14 +9802,6 @@
           row.addEventListener("pointerenter", () => highlightMatchingMyStrainsRow(node.name, true, "library"));
           row.addEventListener("pointerleave", () => highlightMatchingMyStrainsRow(node.name, false, "library"));
           const label = document.createElement("div"); label.className="my-strains-item-label";
-          label.setAttribute("role", "button"); label.tabIndex = 0;
-          label.setAttribute("aria-label", `View ${node.name} in Single Strain mode`);
-          label.addEventListener("click", () => openMyStrainsNodeInSingleMode(node));
-          label.addEventListener("keydown", (event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault(); openMyStrainsNodeInSingleMode(node);
-            }
-          });
           const name = document.createElement("div"); name.textContent = node.name;
           label.appendChild(name);
           const products = getMyStrainsProducts(node);
@@ -9803,7 +9817,9 @@
             button.setAttribute("aria-pressed", String(myStrainsRatings.get(node.name) === rating));
             button.title = rating;
             button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${MY_STRAINS_ICONS[rating]}</svg>`;
-            button.addEventListener("click", () => setMyStrainsRating(node.name, rating));
+            button.addEventListener("click", (event) => {
+              setMyStrainsRating(node.name, rating);
+            });
             buttons.appendChild(button);
           }
           row.append(label, buttons); fragment.appendChild(row);
@@ -9875,7 +9891,18 @@
           if (textValue !== undefined) element.textContent = textValue;
           return element;
         }
-        const width=920, labelWidth=245, centre=(width+labelWidth)/2, lineHeight=27;
+        // Match SVG drawing units to the actual pane width. A fixed 920-unit
+        // viewBox made text and pills shrink whenever the panel was narrower.
+        const width = Math.round(host.getBoundingClientRect().width) || 640;
+        const fontSize = parseFloat(getComputedStyle(document.querySelector(".my-strains-item-label")).fontSize) || 14;
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("2d");
+        if (context) context.font = `${fontSize}px Poppins, Arial, sans-serif`;
+        const widestName = Math.max(0, ...entries.map(row =>
+          context ? context.measureText(row.node.name).width : row.node.name.length * fontSize * .55));
+        const labelWidth = Math.min(Math.ceil(width * .42), Math.max(140, Math.ceil(widestName + 16)));
+        const centre = labelWidth + (width - labelWidth) / 2;
+        const lineHeight=27;
         const maxGood=Math.max(0,...entries.map((r)=>r.good));
         const maxBad=Math.max(0,...entries.map((r)=>r.bad));
         // Use the available space from the labels to the symmetric chart edges.
@@ -9904,7 +9931,7 @@
               event.preventDefault(); openMyStrainsNodeInSingleMode(row.node);
             }
           });
-          group.appendChild(svgElement("text",{class:"my-strains-graph-label",x:labelWidth-12,y:y+4,"font-size":14,"text-anchor":"end",fill:"#434343","font-family":"Poppins, Arial, sans-serif"},row.node.name));
+          group.appendChild(svgElement("text",{class:"my-strains-graph-label",x:labelWidth-8,y:y+fontSize*.34,"font-size":fontSize,"text-anchor":"end",fill:"#434343","font-family":"Poppins, Arial, sans-serif"},row.node.name));
           function drawPills(values,direction,palette) {
             let cumulative=0;
             for (let i=0;i<values.length;i++) {
@@ -9929,7 +9956,7 @@
         for (const row of normal) drawRow(row);
         if (origins.length) {
           if (normal.length) y+=lineHeight;
-          svg.appendChild(svgElement("text",{x:labelWidth-12,y:y,"font-size":14,"font-weight":700,"text-anchor":"end",fill:"#434343"},"Origins"));
+          svg.appendChild(svgElement("text",{x:labelWidth-8,y:y,"font-size":fontSize,"font-weight":700,"text-anchor":"end",fill:"#434343"},"Origins"));
           y+=lineHeight;
           for (const row of origins) drawRow(row);
         }
@@ -9963,6 +9990,18 @@
         document.getElementById("myStrainsClose").addEventListener("click", closeMyStrainsWorkspace);
         renderMyStrainsLibrary();
         renderMyStrainsGraph();
+        // The graph is redrawn only when its available width changes, so SVG
+        // text remains at the same CSS-pixel size as the library text.
+        const graphHost = document.getElementById("myStrainsGraph");
+        let lastGraphWidth = 0;
+        new ResizeObserver(() => {
+          if (pageState.selectionMode !== "my") return;
+          const nextWidth = Math.round(graphHost.getBoundingClientRect().width);
+          if (nextWidth > 0 && nextWidth !== lastGraphWidth) {
+            lastGraphWidth = nextWidth;
+            renderMyStrainsGraph();
+          }
+        }).observe(graphHost);
       }
 
       function setupPageControls() {
