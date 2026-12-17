@@ -76,7 +76,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.015";
+      const WEEDTREE_VERSION = "5.2.016";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -407,6 +407,7 @@
       #myStrainsDominance { flex:1 1 165px; }
       .my-strains-medical { white-space:nowrap; border:1px solid #999; border-radius:18px; padding:7px 13px; background:white; color:#434343; cursor:pointer; font:inherit; font-size:.86rem; }
       .my-strains-medical[aria-pressed="true"] { background:#434343; color:white; border-color:#434343; }
+      .my-strains-item:hover { background:rgba(67, 67, 67, .055); box-shadow:0 2px 8px rgba(0,0,0,.11); border-radius:4px; }
       .my-strains-totals { flex:0 0 auto; color:#666; font-size:.83rem; margin:4px 0 10px; }
       .my-strains-workspace { display:grid; grid-template-columns:minmax(280px, .95fr) minmax(340px, 1.05fr); gap:14px; flex:1 1 auto; min-height:0; }
       .my-strains-library-pane, .my-strains-graph-pane { min-width:0; min-height:0; overflow:auto; }
@@ -1831,6 +1832,7 @@
       </div>
       <div class="my-strains-actions">
         <input id="myStrainsSearch" type="search" placeholder="Search strains or products" aria-label="Search strains or products" autocomplete="off" />
+        <button id="myStrainsSelectedOnly" class="my-strains-medical" type="button" aria-pressed="false">My selections only</button>
         <button id="myStrainsMedical" class="my-strains-medical" type="button" aria-pressed="false">NZ Medical</button>
         <select id="myStrainsBrand" aria-label="Filter by product provider"><option value="">All providers</option></select>
         <select id="myStrainsDominance" aria-label="Filter by calculated dominance">
@@ -9677,11 +9679,13 @@
         const list = document.getElementById("myStrainsList");
         const search = document.getElementById("myStrainsSearch").value.trim().toLowerCase();
         const nzOnly = document.getElementById("myStrainsMedical").getAttribute("aria-pressed") === "true";
+        const selectedOnly = document.getElementById("myStrainsSelectedOnly").getAttribute("aria-pressed") === "true";
         const provider = document.getElementById("myStrainsBrand").value;
         const dominance = document.getElementById("myStrainsDominance").value;
         // A variant's base is a lineage reference, not a second library choice.
         const libraryNodes = chartState.nodes.filter((node) => !isMyStrainsVariantOnlyBase(node));
         const matches = libraryNodes.filter((node) => {
+          if (selectedOnly && !myStrainsRatings.has(node.name)) return false;
           const products = getMyStrainsProducts(node);
           const providers = getMyStrainsProviderNames(node);
           const row = chartState.strainData.find((item) => item.Strain === node.name);
@@ -9748,20 +9752,21 @@
           const rating = myStrainsRatings.get(node.name);
           if (groups[rating]) groups[rating].push(node);
         }
-        if (!Object.values(groups).some((group) => group.length)) {
+        if (!groups.Good.length && !groups.Bad.length) {
           host.replaceChildren(Object.assign(document.createElement("div"), {
             className: "my-strains-graph-empty",
-            textContent: "Classify strains as Good, Meh, or Bad to display their ancestry."
+            textContent: "Classify strains as Good or Bad to display their ancestry."
           }));
           return;
         }
         const rowsByAncestor = new Map();
-        for (const [group, nodes] of Object.entries(groups)) {
+        for (const group of ["Good", "Bad"]) {
+          const nodes = groups[group];
           for (const node of nodes) {
             const contributions = calculateAncestorContributions(node, chartState.nodes, chartState.indexes);
             for (const [id, value] of contributions) {
               if (value <= 0) continue;
-              if (!rowsByAncestor.has(id)) rowsByAncestor.set(id, {node: chartState.indexes.nodesById.get(id), Good:[], Meh:[], Bad:[]});
+              if (!rowsByAncestor.has(id)) rowsByAncestor.set(id, {node: chartState.indexes.nodesById.get(id), Good:[], Bad:[]});
               rowsByAncestor.get(id)[group].push(value / nodes.length);
             }
           }
@@ -9769,15 +9774,14 @@
         const minimumPill = 2;
         const entries = [...rowsByAncestor.values()].map((row) => {
           const filtered = {node: row.node};
-          for (const group of ["Good", "Meh", "Bad"]) filtered[group] = row[group].filter((v) => v >= minimumPill).sort((a,b) => b-a);
+          for (const group of ["Good", "Bad"]) filtered[group] = row[group].filter((v) => v >= minimumPill).sort((a,b) => b-a);
           // Filtering hides tiny pills; it does not change the underlying
           // Good/Bad average difference represented by the star.
           filtered.good = row.Good.reduce((a,b)=>a+b,0);
           filtered.bad = row.Bad.reduce((a,b)=>a+b,0);
-          filtered.meh = row.Meh.reduce((a,b)=>a+b,0);
           filtered.delta = filtered.good-filtered.bad;
           return filtered;
-        }).filter((row) => row.node && row.Good.length+row.Meh.length+row.Bad.length >= 2);
+        }).filter((row) => row.node && row.Good.length+row.Bad.length >= 2);
         entries.sort((a,b) => Math.abs(b.delta)-Math.abs(a.delta) || a.node.name.localeCompare(b.node.name));
         const normal = entries.filter((row) => getSpecialType(row.node) !== "origin");
         const origins = entries.filter((row) => getSpecialType(row.node) === "origin");
@@ -9794,13 +9798,16 @@
           if (textValue !== undefined) element.textContent = textValue;
           return element;
         }
-        const width=920, labelWidth=245, centre=580, lineHeight=27;
+        const width=920, labelWidth=245, centre=(width+labelWidth)/2, lineHeight=27;
         const maxGood=Math.max(0,...entries.map((r)=>r.good));
         const maxBad=Math.max(0,...entries.map((r)=>r.bad));
-        const chartScale=Math.min(7.2, 318/Math.max(1,maxGood), 318/Math.max(1,maxBad));
+        // Use the available space from the labels to the symmetric chart edges.
+        // The centre line stays centred in the graph area.
+        const chartHalfWidth=(width-labelWidth)/2-12;
+        const chartScale=chartHalfWidth/Math.max(1,maxGood,maxBad);
         const rowCount=normal.length+origins.length+(origins.length&&normal.length?2:0);
         const height=48+rowCount*lineHeight;
-        const svg=svgElement("svg",{viewBox:`0 0 ${width} ${height}`,role:"img","aria-label":"Good, Meh and Bad ancestral contribution comparison"});
+        const svg=svgElement("svg",{viewBox:`0 0 ${width} ${height}`,role:"img","aria-label":"Good and Bad ancestral contribution comparison"});
         svg.appendChild(svgElement("line",{x1:centre,y1:8,x2:centre,y2:height-12,stroke:"#888","stroke-width":.9}));
         let y=25;
         const starPoints=[];
@@ -9825,17 +9832,6 @@
           }
           drawPills(row.Good,-1,["#d3f19e","#65b800"]);
           drawPills(row.Bad,1,["#f5cbd1","#d65e77"]);
-          // Experimental Meh group: a narrow centred grey strip below the
-          // primary comparison, ordered lightest at the centre to both sides.
-          const mehValues=row.Meh;
-          let left=0,right=0;
-          mehValues.forEach((amount,i)=>{
-            const half=amount*chartScale/2;
-            const fill=d3.interpolateRgb("#ebebeb","#858585")(mehValues.length<=1?0:i/(mehValues.length-1));
-            svg.appendChild(svgElement("rect",{x:centre-left-half,y:y+10,width:Math.max(0,half-1),height:4,rx:1,fill}));
-            svg.appendChild(svgElement("rect",{x:centre+right+1,y:y+10,width:Math.max(0,half-1),height:4,rx:1,fill}));
-            left+=half;right+=half;
-          });
           const starX=centre-row.delta*chartScale;
           const star=svgElement("polygon",{points:starPoints.join(" "),transform:`translate(${starX} ${y})`,fill:getNodeLineageColour(row.node),stroke:"#666","stroke-width":1.3,"stroke-linejoin":"round"});
           svg.appendChild(star);
@@ -9861,6 +9857,11 @@
           const option = document.createElement("option"); option.value=name; option.textContent=name;
           providerSelect.appendChild(option);
         }
+        const selectedOnlyButton = document.getElementById("myStrainsSelectedOnly");
+        selectedOnlyButton.addEventListener("click", () => {
+          selectedOnlyButton.setAttribute("aria-pressed", String(selectedOnlyButton.getAttribute("aria-pressed") !== "true"));
+          renderMyStrainsLibrary();
+        });
         const nzMedicalButton = document.getElementById("myStrainsMedical");
         nzMedicalButton.addEventListener("click", () => {
           nzMedicalButton.setAttribute("aria-pressed", String(nzMedicalButton.getAttribute("aria-pressed") !== "true"));
