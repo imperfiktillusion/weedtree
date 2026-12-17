@@ -76,7 +76,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.020";
+      const WEEDTREE_VERSION = "5.2.022";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -434,11 +434,10 @@
       .my-strains-item-product { font-size:.75rem; color:#777; margin-top:2px; }
       .my-strains-rating { display:flex; flex-shrink:0; gap:3px; }
       .my-strains-rating button { display:grid; place-items:center; width:29px; height:29px; border:0; border-radius:0; background:none; color:#666; cursor:pointer; padding:1px; }
-      .my-strains-rating button svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
-      .my-strains-rating button .face-disc { fill:transparent; }
-      .my-strains-rating button[aria-pressed="true"] { color:#282828; }
+      .my-strains-rating button svg { width:28px; height:28px; display:block; overflow:visible; color:#555; }
+      .my-strains-rating button .face-disc { fill:#fff; stroke:currentColor; stroke-width:2.3; }
+      .my-strains-rating button .face-feature { fill:currentColor; }
       .my-strains-rating button[data-rating="Good"][aria-pressed="true"] .face-disc { fill:#8cd82d; }
-      .my-strains-rating button[data-rating="Meh"][aria-pressed="true"] .face-disc { fill:#d3d3d3; }
       .my-strains-rating button[data-rating="Bad"][aria-pressed="true"] .face-disc { fill:#e6a1aa; }
       .my-strains-empty { padding:16px 0; color:#777; }
       @media (max-width:850px) {
@@ -1940,7 +1939,7 @@
       <p>Please enjoy exploring the lineages and the patterns they make. Click on strains for more lineage details.</p>
 
       <p class="about-disclosure">
-        WeedTree uses Umami Analytics & Counter.dev to collect anonymous visitor statistics. They do not use tracking cookies or store personal information. These statistics are used only to understand how the site is being used and to improve it. WeedTree loads its lineage data from a live source spreadsheet. If that source is temporarily unavailable, the chart may display a dated backup copy.
+        WeedTree uses Umami Analytics & Counter.dev to collect anonymous visitor statistics. They do not use tracking cookies or store personal information. These statistics are used only to understand how the site is being used and to improve it. WeedTree loads its lineage data from a live source spreadsheet. If that source is temporarily unavailable, the chart may display a dated backup copy. List of products taken from the publicly available <a href="https://www.health.govt.nz/regulation-legislation/medicinal-cannabis/information-for-health-professionals/minimum-quality-standard-medicinal-cannabis-products" target="_blank" rel="noopener noreferrer">Ministry of Health list of medicinal cannabis products that meet the minimum quality standard</a>.
       </p>
     </div>
 
@@ -9647,10 +9646,12 @@
       // Compare mode selections and of the source spreadsheet.
       const MY_STRAINS_STORAGE_KEY = "weedtree.myStrains.ratings.v1";
       const myStrainsRatings = new Map();
+      // Clean SVG shapes based on the original solid-eye, heavy-ring faces.
+      // Meh remains a supported saved value but is not offered in the UI.
       const MY_STRAINS_ICONS = Object.freeze({
-        Good: '<circle class="face-disc" cx="12" cy="12" r="10"/><circle cx="8" cy="9" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="9" r="1" fill="currentColor" stroke="none"/><path d="M7 14c2 4 8 4 10 0"/>',
-        Meh: '<circle class="face-disc" cx="12" cy="12" r="10"/><circle cx="8" cy="9" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="9" r="1" fill="currentColor" stroke="none"/><path d="M7 16h10"/>',
-        Bad: '<circle class="face-disc" cx="12" cy="12" r="10"/><circle cx="8" cy="9" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="9" r="1" fill="currentColor" stroke="none"/><path d="M7 17c2-4 8-4 10 0"/>',
+        Good: '<circle class="face-disc" cx="12" cy="12" r="10.8"/><circle class="face-feature" cx="8.2" cy="9.1" r="2.15"/><circle class="face-feature" cx="15.8" cy="9.1" r="2.15"/><path class="face-feature" d="M5.7 14.1 Q12 19.4 18.3 14.1 L19.35 16.25 Q12 22.05 4.65 16.25 Z"/>',
+        Meh: '<circle class="face-disc" cx="12" cy="12" r="10.8"/><circle class="face-feature" cx="8.2" cy="9.1" r="2.15"/><circle class="face-feature" cx="15.8" cy="9.1" r="2.15"/><rect class="face-feature" x="5.9" y="16.1" width="12.2" height="2.2"/>',
+        Bad: '<circle class="face-disc" cx="12" cy="12" r="10.8"/><circle class="face-feature" cx="8.2" cy="9.1" r="2.15"/><circle class="face-feature" cx="15.8" cy="9.1" r="2.15"/><path class="face-feature" d="M4.65 17.8 Q12 10.3 19.35 17.8 L18.25 19.65 Q12 14.4 5.75 19.65 Z"/>',
       });
 
       function loadMyStrainsRatings() {
@@ -9679,7 +9680,9 @@
       }
 
       function getMyStrainsProducts(node) {
-        return getProductsForStrainAndVariants(node);
+        // In this library, products belong to the named cultivar, not to its
+        // descendants in the Variant genealogy. Leave main-chart aggregation alone.
+        return parseSemicolonSeparatedValues(node.product);
       }
 
       const myStrainsProviderCache = new Map();
@@ -9695,7 +9698,7 @@
           if (row?.Brand && row?.Product) {
             row.Brand.split(";").map((v) => v.trim()).filter(Boolean).forEach((v) => providerNames.add(v));
           }
-          (chartState.indexes.variantsByBaseName.get(item.name) || []).forEach(visit);
+          // Do not attribute variant products/providers to the parent cultivar.
         }
         visit(node);
         const names = [...providerNames];
@@ -9757,15 +9760,12 @@
         // A variant's base is a lineage reference, not a second library choice.
         const libraryNodes = chartState.nodes.filter((node) => !isMyStrainsVariantOnlyBase(node));
         const matches = libraryNodes.filter((node) => {
-          if (selectedOnly && !myStrainsRatings.has(node.name)) return false;
+          // Saved Meh ratings stay intact, but are hidden from this iteration.
+          if (selectedOnly && !["Good", "Bad"].includes(myStrainsRatings.get(node.name))) return false;
           const products = getMyStrainsProducts(node);
           const providers = getMyStrainsProviderNames(node);
           const row = chartState.strainData.find((item) => item.Strain === node.name);
-          if (nzOnly && !chartState.strainData.some((item) =>
-            item.Special?.trim().toLowerCase() === "nz medical" &&
-            item.Product && (item.Strain === node.name ||
-              (chartState.indexes.variantsByBaseName.get(node.name) || [])
-                .some((variant) => variant.name === item.Strain)))) return false;
+          if (nzOnly && !(node.special?.trim().toLowerCase() === "nz medical" && products.length)) return false;
           if (provider && !providers.includes(provider)) return false;
           if (dominance && getMyStrainsDominanceCategory(node) !== dominance) return false;
           return !search || node.name.toLowerCase().includes(search) ||
@@ -9795,7 +9795,7 @@
           if (rating) counts[rating]++;
         });
         document.getElementById("myStrainsTotals").textContent =
-          `${libraryNodes.length} strains in library, ${matches.length} shown · Good ${counts.Good} · Meh ${counts.Meh} · Bad ${counts.Bad}`;
+          `${libraryNodes.length} strains in library, ${matches.length} shown · Good ${counts.Good} · Bad ${counts.Bad}`;
         const fragment = document.createDocumentFragment();
         matches.forEach((node) => {
           const row = document.createElement("div"); row.className = "my-strains-item";
@@ -9818,7 +9818,7 @@
             detail.textContent = products.join("; "); label.appendChild(detail);
           }
           const buttons = document.createElement("div"); buttons.className="my-strains-rating";
-          for (const rating of ["Good", "Meh", "Bad"]) {
+          for (const rating of ["Good", "Bad"]) {
             const button = document.createElement("button");
             button.type = "button"; button.dataset.rating = rating;
             button.setAttribute("aria-label", `${rating}: ${node.name}`);
