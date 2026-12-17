@@ -75,6 +75,9 @@
 
     <script>
 
+      // Release identifier: update this for each delivered WeedTree iteration.
+      const WEEDTREE_VERSION = "5.2.004";
+
       const APP_CONFIG = Object.freeze({
         dataUrl:
           "https://docs.google.com/spreadsheets/d/e/2PACX-1vSoTjN6psMidKhKOaAxqcZQQ_ArKkUTuRgn65c3ncNqjdLASER0J-Z3WYxFNuhFX_gDVoyHyH1PcCZy/pub?output=csv&gid=1070299978",
@@ -898,10 +901,10 @@
         stroke: var(--chart-related-product-highlight) !important;
         stroke-width: 4px !important;
       }
-      .node.compare-lineage-muted rect,
-      .node.compare-lineage-muted circle,
-      .node.compare-lineage-muted text,
-      .link.compare-lineage-muted { opacity: 0.5; }
+      /* Apply opacity at the node-group level so nested shapes, labels, and
+         strokes all dim together, regardless of their individual styling. */
+      .node.compare-lineage-muted,
+      .link.compare-lineage-muted { opacity: 0.3; }
       .node.dimmed rect,
       .node.dimmed circle,
       .node.dimmed text,
@@ -4724,6 +4727,7 @@
           ...sharedLineage, ...selections.map((node) => node.id),
         ]);
         const highlightedLinks = new Set();
+        const fullySharedLinks = new Set();
         const lineageLinkKeys = new Set();
         const linkOccurrenceCount = new Map();
 
@@ -4770,18 +4774,20 @@
         selections.forEach(markPaths);
         for (const [key, count] of linkOccurrenceCount) {
           if (count >= 2) highlightedLinks.add(key);
+          // Pink represents a link traversed by EVERY selected strain.
+          if (count === selections.length) fullySharedLinks.add(key);
         }
 
         return {
           selections, lineages, sharedLineage, combinedLineage,
-          highlightedNodes, highlightedLinks, lineageLinkKeys,
+          highlightedNodes, highlightedLinks, fullySharedLinks, lineageLinkKeys,
           firstNode: selections[0], secondNode: selections[1],
         };
       }
 
       function applyComparisonPresentation(comparison, { zoom = true } = {}) {
         const { selections, combinedLineage, highlightedNodes,
-          highlightedLinks, lineageLinkKeys } = comparison;
+          highlightedLinks, fullySharedLinks, lineageLinkKeys } = comparison;
         const selectedIds = new Set(selections.map((node) => node.id));
         clearComparisonClasses();
         chartState.nodeSelection
@@ -4798,6 +4804,9 @@
             const key = getLineageLinkKey(link.source, link.target);
             return lineageLinkKeys.has(key) && !highlightedLinks.has(key);
           })
+          .classed("compare-shared", (link) =>
+            fullySharedLinks.has(getLineageLinkKey(link.source, link.target)),
+          )
           .attr("stroke-width", (link) =>
             highlightedLinks.has(getLineageLinkKey(link.source, link.target))
               ? CHART_SIZING.comparisonSharedLinkWidth
@@ -4900,22 +4909,39 @@
       }
 
       function highlightHoverLineage(node) {
-        const lineage =
-          pageState.selectionMode === "compare"
-            ? collectAncestorLineage(
-                node,
-                chartState.nodes,
-                chartState.indexes,
-              )
+        const comparison = pageState.selectionMode === "compare"
+          ? chartState.comparison : null;
+
+        // In an active comparison, rollover must never pull unrelated chart
+        // branches into the highlight (including links merely connecting two
+        // otherwise related nodes). Ignore unrelated background nodes.
+        if (comparison && !comparison.combinedLineage.has(node.id)) {
+          clearHoverHighlight();
+          return;
+        }
+
+        const lineage = comparison
+          ? collectAncestorLineage(node, chartState.nodes, chartState.indexes)
+          : pageState.selectionMode === "compare"
+            ? collectAncestorLineage(node, chartState.nodes, chartState.indexes)
             : collectLineage(node, chartState.nodes, chartState.indexes);
+        const relevantNodes = comparison
+          ? new Set([...lineage].filter((id) => comparison.combinedLineage.has(id)))
+          : lineage;
+        const relevantLinks = comparison
+          ? collectTraversedLineageLinkKeys(node)
+          : null;
 
         chartState.nodeSelection.classed("highlighted", (candidate) =>
-          lineage.has(candidate.id),
+          relevantNodes.has(candidate.id),
         );
-        chartState.linkSelection.classed(
-          "highlighted",
-          (link) => lineage.has(link.source) && lineage.has(link.target),
-        );
+        chartState.linkSelection.classed("highlighted", (link) => {
+          if (comparison) {
+            const key = getLineageLinkKey(link.source, link.target);
+            return comparison.lineageLinkKeys.has(key) && relevantLinks.has(key);
+          }
+          return lineage.has(link.source) && lineage.has(link.target);
+        });
       }
 
       function clearHoverHighlight() {

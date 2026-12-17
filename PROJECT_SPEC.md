@@ -4,7 +4,7 @@ This document contains only new requirements confirmed from 17 December 2026 onw
 
 ## Baseline and scope
 
-- The source baseline began with `weedtree-main.zip` supplied on 17 December 2026; continue from the delivered multi-strain comparison implementation. The user identifies the current iteration as v5.2.003. Preserve unaffected behaviour.
+- The source baseline began with `weedtree-main.zip` supplied on 17 December 2026; continue from the delivered multi-strain comparison implementation. The user identifies v5.2.003 as the preceding baseline; this release is v5.2.004. Preserve unaffected behaviour.
 - The lineage database supplied as `Pasted text(2).txt` on 17 December 2026 may be used as reference data for checking changes.
 - Leave `test.html` untouched; do not create automated tests at this stage.
 - Defer backup work until separately requested.
@@ -26,3 +26,10 @@ This document contains only new requirements confirmed from 17 December 2026 onw
 - In Compare mode show the full ancestral lineage of every selected strain. The selected strains themselves are fully visible. Every strain present in more than one selected lineage is fully visible. Any strain on a direct ancestral path between a selected strain and a shared strain is fully visible, even if it is in only one selected lineage. Strains in the selected ancestral lineages that meet none of those conditions are shown at 50% visibility. Apply the same path emphasis to lineage links, while retaining the existing appearance of unrelated strains and links. This rule applies starting with two selected strains.
 - Preserve existing contribution thresholds for this iteration. Do not redesign the report, change its underlying ancestry weighting, or introduce similarity scoring.
 - Leave link-sharing design unchanged pending a separate decision.
+
+## Compare-mode display refinements (v5.2.004)
+
+- Place an easily searchable version declaration near the top of the application source code, and update it on each release.
+- Show non-highlighted nodes and links within selected ancestral lineages at 30% opacity rather than 50%; ensure the dimming actually renders. Keep unrelated background appearance unchanged.
+- Highlight links traversed by all selected strains in pink, restoring the existing shared-link accent; retain full visibility of connecting paths to shared ancestors.
+- When hovering over a node during an active comparison, highlight only ancestry and links belonging to the combined selected lineages. Do not pick up unrelated background branches.
