@@ -4,7 +4,7 @@ This document contains only new requirements confirmed from 17 December 2026 onw
 
 ## Baseline and scope
 
-- The source baseline began with `weedtree-main.zip` supplied on 17 December 2026; continue from the delivered multi-strain comparison implementation. The user identifies v5.2.003 as the preceding baseline; this release is v5.2.005. Preserve unaffected behaviour.
+- The source baseline began with `weedtree-main.zip` supplied on 17 December 2026; continue from the delivered multi-strain comparison implementation. The user identifies v5.2.003 as the preceding baseline; this release is v5.2.006. Preserve unaffected behaviour.
 - The lineage database supplied as `Pasted text(2).txt` on 17 December 2026 may be used as reference data for checking changes.
 - Leave `test.html` untouched; do not create automated tests at this stage.
 - Defer backup work until separately requested.
@@ -41,3 +41,9 @@ This document contains only new requirements confirmed from 17 December 2026 onw
 - Once two strains are selected, clicking or keyboard-activating chart nodes must not add or remove strains. Additional strains must be selected through search opened from the **Add another strain to compare** button; removal remains in the comparison column title.
 - Ensure non-highlighted nodes and links within the selected ancestral lineages render at 30% opacity; shared nodes and the paths connecting them to selected strains remain fully visible.
 - Retain the currently agreed 20% contribution threshold for the comparison panel; chart highlighting remains independent of that panel filter.
+
+## Compare-mode highlighting correction (v5.2.006)
+
+- Highlight the explicitly selected strains and ancestors shared by two or more selected ancestral lineages at 100%. Exclusive ancestors and their exclusive links are 30%, even if they lead further back to a shared ancestor. This fixes the Las Vegas–Gelato case: San Fernando Valley OG Kush is exclusive to Las Vegas and must be dimmed.
+- Shared links (traversed by two or more selected strains) stay fully visible; a link traversed by every selected strain is pink. Retain all lineage nodes, unaffected unrelated background treatment, and the report's existing contribution thresholds.
+- The earlier description of full-opacity connecting paths conflicts with the explicitly confirmed San Fernando Valley OG Kush example. The intended definition of additional connecting-path exceptions remains unresolved; do not infer any from general ancestry.

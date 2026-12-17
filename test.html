@@ -76,7 +76,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.005";
+      const WEEDTREE_VERSION = "5.2.006";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -4753,37 +4753,12 @@
           });
         });
 
-        // Walk each selected strain toward every shared ancestor. The complete
-        // connecting paths, not just shared nodes, remain fully visible.
-        const pathMemo = new Map();
-        const activePaths = new Set();
-        function markPaths(node) {
-          if (!node || activePaths.has(node.id)) return false;
-          if (pathMemo.has(node.id)) return pathMemo.get(node.id);
-          activePaths.add(node.id);
-          let connects = sharedLineage.has(node.id);
-          if (node.variant) {
-            const parent = chartState.indexes.nodesByName.get(node.variant);
-            if (parent && combinedLineage.has(parent.id) && markPaths(parent)) {
-              highlightedNodes.add(parent.id);
-              highlightedLinks.add(getLineageLinkKey(parent.id, node.id));
-              connects = true;
-            }
-          } else {
-            getParentNodes(node, chartState.indexes).forEach((parent) => {
-              if (combinedLineage.has(parent.id) && markPaths(parent)) {
-                highlightedNodes.add(parent.id);
-                highlightedLinks.add(getLineageLinkKey(parent.id, node.id));
-                connects = true;
-              }
-            });
-          }
-          if (connects) highlightedNodes.add(node.id);
-          activePaths.delete(node.id);
-          pathMemo.set(node.id, connects);
-          return connects;
-        }
-        selections.forEach(markPaths);
+        // Node visibility is determined by membership in the selected lineages,
+        // not merely whether an exclusive ancestor eventually leads to a shared
+        // ancestor. In particular, SFV OG Kush is only in Las Vegas's lineage:
+        // its link back to the shared OG Kush does not make SFV OG Kush shared.
+        // Keep the selected strains themselves fully visible.
+        // Shared links below are determined by actual traversal across selections.
         for (const [key, count] of linkOccurrenceCount) {
           if (count >= 2) highlightedLinks.add(key);
           // Pink represents a link traversed by EVERY selected strain.
