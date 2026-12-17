@@ -76,7 +76,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.017";
+      const WEEDTREE_VERSION = "5.2.018";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -408,16 +408,32 @@
       #myStrainsSort { flex:0 1 155px; }
       .my-strains-medical { white-space:nowrap; border:1px solid #999; border-radius:18px; padding:7px 13px; background:white; color:#434343; cursor:pointer; font:inherit; font-size:.86rem; }
       .my-strains-medical[aria-pressed="true"] { background:#434343; color:white; border-color:#434343; }
-      .my-strains-item:hover { background:rgba(67, 67, 67, .055); box-shadow:0 2px 8px rgba(0,0,0,.11); border-radius:4px; }
+      .my-strains-item:hover, .my-strains-item.is-related-hover { background:rgba(67, 67, 67, .10); box-shadow:0 2px 8px rgba(0,0,0,.11); border-radius:4px; }
+      .my-strains-item-label { cursor:pointer; }
+      .my-strains-item-label:hover { text-decoration:underline; }
+      .my-strains-graph-row { cursor:pointer; outline:none; }
+      .my-strains-graph-label { font-size:.86rem; }
+      .my-strains-graph-row .my-strains-graph-row-background { fill:transparent; }
+      .my-strains-graph-row:hover .my-strains-graph-row-background,
+      .my-strains-graph-row.is-related-hover .my-strains-graph-row-background,
+      .my-strains-graph-row:focus-visible .my-strains-graph-row-background { fill:rgba(67,67,67,.09); }
+      .my-strains-graph-row:hover .my-strains-graph-label,
+      .my-strains-graph-row.is-related-hover .my-strains-graph-label,
+      .my-strains-graph-row:focus-visible .my-strains-graph-label { font-weight:700; }
       .my-strains-totals { flex:0 0 auto; color:#666; font-size:.83rem; margin:4px 0 10px; }
       .my-strains-workspace { display:grid; grid-template-columns:minmax(280px, .95fr) minmax(340px, 1.05fr); gap:14px; flex:1 1 auto; min-height:0; }
-      .my-strains-library-pane, .my-strains-graph-pane { min-width:0; min-height:0; overflow:auto; }
-      .my-strains-library-pane { border:1px solid #ddd; border-radius:7px; padding:8px; }
-      .my-strains-graph-pane { border:1px solid #ddd; border-radius:7px; padding:10px 8px; }
+      .my-strains-library-pane, .my-strains-graph-pane { min-width:0; min-height:0; }
+      .my-strains-library-pane { border:1px solid #ddd; border-radius:7px; padding:8px; display:flex; flex-direction:column; overflow:hidden; }
+      .my-strains-library-scroll { min-height:0; flex:1 1 auto; overflow-y:auto; overflow-x:hidden; scrollbar-gutter:stable; }
+      .my-strains-library-pane .my-strains-actions { margin-bottom:6px; }
+      .my-strains-library-pane .my-strains-actions input, .my-strains-library-pane .my-strains-actions select { flex:1 1 145px; }
+      .my-strains-library-pane #myStrainsSearch { flex:1 1 100%; }
+      .my-strains-library-pane .my-strains-totals { margin:4px 0 8px; }
+      .my-strains-graph-pane { border:1px solid #ddd; border-radius:7px; padding:10px 8px; overflow:auto; }
       .my-strains-graph-pane h3 { font-size:1rem; font-weight:600; margin:0 0 8px; }
       .my-strains-graph-pane svg { width:100%; height:auto; display:block; }
       .my-strains-graph-empty { padding:20px 8px; color:#777; font-size:.86rem; }
-      .my-strains-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,285px),1fr)); gap:2px 14px; }
+      .my-strains-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,235px),1fr)); gap:2px 10px; }
       .my-strains-item { display:flex; align-items:center; gap:8px; min-width:0; padding:6px 2px; border-bottom:1px solid #eee; }
       .my-strains-item-label { flex:1; min-width:0; font-size:.86rem; overflow-wrap:anywhere; }
       .my-strains-item-product { font-size:.75rem; color:#777; margin-top:2px; }
@@ -1825,13 +1841,15 @@
     <div class="popup-overlay"></div>
 
 
-    <!-- Separate preference-classification workspace; no chart interactions here. -->
+    <!-- Separate preference-classification workspace. -->
     <section id="myStrainsPopup" class="popup" role="dialog" aria-modal="true" aria-labelledby="myStrainsTitle" tabindex="-1">
       <div class="my-strains-heading">
         <h2 id="myStrainsTitle">My Strains</h2>
         <button id="myStrainsClose" class="btn" type="button" aria-label="Close My Strains">Close ×</button>
       </div>
-      <div class="my-strains-actions">
+      <div class="my-strains-workspace">
+        <div class="my-strains-library-pane">
+          <div class="my-strains-actions">
         <input id="myStrainsSearch" type="search" placeholder="Search strains or products" aria-label="Search strains or products" autocomplete="off" />
         <button id="myStrainsSelectedOnly" class="my-strains-medical" type="button" aria-pressed="false">My selections only</button>
         <button id="myStrainsMedical" class="my-strains-medical" type="button" aria-pressed="false">NZ Medical</button>
@@ -1848,9 +1866,9 @@
           <option value="dominance">Sort: Dominance</option>
         </select>
       </div>
-      <div id="myStrainsTotals" class="my-strains-totals" aria-live="polite"></div>
-      <div class="my-strains-workspace">
-        <div class="my-strains-library-pane"><div id="myStrainsList" class="my-strains-list"></div></div>
+          <div id="myStrainsTotals" class="my-strains-totals" aria-live="polite"></div>
+          <div class="my-strains-library-scroll"><div id="myStrainsList" class="my-strains-list"></div></div>
+        </div>
         <div class="my-strains-graph-pane"><h3>Preference ancestry</h3><div id="myStrainsGraph" aria-live="polite"></div></div>
       </div>
     </section>
@@ -9680,6 +9698,30 @@
         return "balanced";
       }
 
+      function openMyStrainsNodeInSingleMode(node) {
+        if (!node) return;
+        setSelectionMode("single");
+        // A second click on an already-focused node normally clears it; opening
+        // from the library must always show the requested strain instead.
+        if (chartState.focusedNode === node && !chartState.comparison) {
+          clearChartFocus({resetView:false});
+        }
+        selectNode(node);
+      }
+
+      function highlightMatchingMyStrainsRow(name, active, source) {
+        // The opposite panel may not have an entry for this strain after filters.
+        const target = source === "graph"
+          ? document.getElementById("myStrainsList")
+          : document.getElementById("myStrainsGraph");
+        if (!target) return;
+        for (const item of target.querySelectorAll("[data-my-strain-name]")) {
+          if (item.dataset.myStrainName === name) {
+            item.classList.toggle("is-related-hover", active);
+          }
+        }
+      }
+
       function renderMyStrainsLibrary() {
         if (!chartState.isPrepared) return;
         const list = document.getElementById("myStrainsList");
@@ -9734,7 +9776,18 @@
         const fragment = document.createDocumentFragment();
         matches.forEach((node) => {
           const row = document.createElement("div"); row.className = "my-strains-item";
+          row.dataset.myStrainName = node.name;
+          row.addEventListener("pointerenter", () => highlightMatchingMyStrainsRow(node.name, true, "library"));
+          row.addEventListener("pointerleave", () => highlightMatchingMyStrainsRow(node.name, false, "library"));
           const label = document.createElement("div"); label.className="my-strains-item-label";
+          label.setAttribute("role", "button"); label.tabIndex = 0;
+          label.setAttribute("aria-label", `View ${node.name} in Single Strain mode`);
+          label.addEventListener("click", () => openMyStrainsNodeInSingleMode(node));
+          label.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault(); openMyStrainsNodeInSingleMode(node);
+            }
+          });
           const name = document.createElement("div"); name.textContent = node.name;
           label.appendChild(name);
           const products = getMyStrainsProducts(node);
@@ -9840,7 +9893,18 @@
           starPoints.push(`${Math.cos(angle)*radius},${Math.sin(angle)*radius}`);
         }
         function drawRow(row) {
-          svg.appendChild(svgElement("text",{x:labelWidth-12,y:y+4,"font-size":14,"text-anchor":"end",fill:"#434343","font-family":"Poppins, Arial, sans-serif"},row.node.name));
+          const group = svgElement("g", {class:"my-strains-graph-row",role:"button",tabindex:0,"aria-label":`View ${row.node.name} in Single Strain mode`});
+          group.dataset.myStrainName = row.node.name;
+          group.appendChild(svgElement("rect", {class:"my-strains-graph-row-background",x:0,y:y-13,width:width,height:lineHeight-1}));
+          group.addEventListener("pointerenter", () => highlightMatchingMyStrainsRow(row.node.name, true, "graph"));
+          group.addEventListener("pointerleave", () => highlightMatchingMyStrainsRow(row.node.name, false, "graph"));
+          group.addEventListener("click", () => openMyStrainsNodeInSingleMode(row.node));
+          group.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault(); openMyStrainsNodeInSingleMode(row.node);
+            }
+          });
+          group.appendChild(svgElement("text",{class:"my-strains-graph-label",x:labelWidth-12,y:y+4,"font-size":14,"text-anchor":"end",fill:"#434343","font-family":"Poppins, Arial, sans-serif"},row.node.name));
           function drawPills(values,direction,palette) {
             let cumulative=0;
             for (let i=0;i<values.length;i++) {
@@ -9850,7 +9914,7 @@
               const fill = d3.interpolateRgb(palette[0],palette[1])(t);
               const rect=svgElement("rect",{x:x+1,y:y-8,width:Math.max(.1,size-2),height:17,rx:3,fill});
               rect.appendChild(svgElement("title",{},`${values[i].toFixed(2)}% of group average`));
-              svg.appendChild(rect);
+              group.appendChild(rect);
               cumulative+=size;
             }
           }
@@ -9858,7 +9922,8 @@
           drawPills(row.Bad,1,["#f5cbd1","#d65e77"]);
           const starX=centre-row.delta*chartScale;
           const star=svgElement("polygon",{points:starPoints.join(" "),transform:`translate(${starX} ${y})`,fill:getNodeLineageColour(row.node),stroke:"#666","stroke-width":1.3,"stroke-linejoin":"round"});
-          svg.appendChild(star);
+          group.appendChild(star);
+          svg.appendChild(group);
           y+=lineHeight;
         }
         for (const row of normal) drawRow(row);
