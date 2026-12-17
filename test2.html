@@ -433,12 +433,13 @@
       .my-strains-item-label { flex:1; min-width:0; font-size:.86rem; overflow-wrap:anywhere; }
       .my-strains-item-product { font-size:.75rem; color:#777; margin-top:2px; }
       .my-strains-rating { display:flex; flex-shrink:0; gap:3px; }
-      .my-strains-rating button { display:grid; place-items:center; width:29px; height:29px; border:0; border-radius:4px; background:transparent; color:#666; cursor:pointer; padding:3px; }
-      .my-strains-rating button svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; }
-      .my-strains-rating button[aria-pressed="true"] { color:#111; }
-      .my-strains-rating button[data-rating="Good"][aria-pressed="true"] {background:#8cd82d;}
-      .my-strains-rating button[data-rating="Meh"][aria-pressed="true"] {background:lightgray;}
-      .my-strains-rating button[data-rating="Bad"][aria-pressed="true"] {background:#e6a1aa;}
+      .my-strains-rating button { display:grid; place-items:center; width:29px; height:29px; border:0; border-radius:0; background:none; color:#666; cursor:pointer; padding:1px; }
+      .my-strains-rating button svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+      .my-strains-rating button .face-disc { fill:transparent; }
+      .my-strains-rating button[aria-pressed="true"] { color:#282828; }
+      .my-strains-rating button[data-rating="Good"][aria-pressed="true"] .face-disc { fill:#8cd82d; }
+      .my-strains-rating button[data-rating="Meh"][aria-pressed="true"] .face-disc { fill:#d3d3d3; }
+      .my-strains-rating button[data-rating="Bad"][aria-pressed="true"] .face-disc { fill:#e6a1aa; }
       .my-strains-empty { padding:16px 0; color:#777; }
       @media (max-width:850px) {
         .my-strains-workspace { grid-template-columns:1fr; grid-template-rows:minmax(160px, 1fr) minmax(200px, 1fr); }
@@ -9647,9 +9648,9 @@
       const MY_STRAINS_STORAGE_KEY = "weedtree.myStrains.ratings.v1";
       const myStrainsRatings = new Map();
       const MY_STRAINS_ICONS = Object.freeze({
-        Good: '<circle cx="12" cy="12" r="10"/><circle cx="8" cy="9" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="9" r="1" fill="currentColor" stroke="none"/><path d="M7 14c2 4 8 4 10 0"/>',
-        Meh: '<circle cx="12" cy="12" r="10"/><circle cx="8" cy="9" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="9" r="1" fill="currentColor" stroke="none"/><path d="M7 16h10"/>',
-        Bad: '<circle cx="12" cy="12" r="10"/><circle cx="8" cy="9" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="9" r="1" fill="currentColor" stroke="none"/><path d="M7 17c2-4 8-4 10 0"/>',
+        Good: '<circle class="face-disc" cx="12" cy="12" r="10"/><circle cx="8" cy="9" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="9" r="1" fill="currentColor" stroke="none"/><path d="M7 14c2 4 8 4 10 0"/>',
+        Meh: '<circle class="face-disc" cx="12" cy="12" r="10"/><circle cx="8" cy="9" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="9" r="1" fill="currentColor" stroke="none"/><path d="M7 16h10"/>',
+        Bad: '<circle class="face-disc" cx="12" cy="12" r="10"/><circle cx="8" cy="9" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="9" r="1" fill="currentColor" stroke="none"/><path d="M7 17c2-4 8-4 10 0"/>',
       });
 
       function loadMyStrainsRatings() {
@@ -9804,6 +9805,13 @@
           const label = document.createElement("div"); label.className="my-strains-item-label";
           const name = document.createElement("div"); name.textContent = node.name;
           label.appendChild(name);
+          const aliases = parseSemicolonSeparatedValues(node.alsoKnownAs);
+          if (aliases.length) {
+            const aka = document.createElement("div");
+            aka.className = "my-strains-item-product";
+            aka.textContent = `AKA: ${aliases.join("; ")}`;
+            label.appendChild(aka);
+          }
           const products = getMyStrainsProducts(node);
           if (products.length) {
             const detail = document.createElement("div"); detail.className="my-strains-item-product";
@@ -9876,8 +9884,12 @@
         // Positive differences (Good) first, negative differences (Bad) last.
         // Origins are sorted by this same rule in their own section.
         entries.sort((a,b) => b.delta-a.delta || a.node.name.localeCompare(b.node.name));
-        const normal = entries.filter((row) => getSpecialType(row.node) !== "origin");
-        const origins = entries.filter((row) => getSpecialType(row.node) === "origin");
+        // Terminal Unknown ancestry identities are origins, not cultivated
+        // ancestors. Keep their contribution and Good–Bad sorting unchanged.
+        const isPreferenceOrigin = (node) => getSpecialType(node) === "origin" ||
+          (isUnknownIdentity(node) && node.parents.length === 0);
+        const normal = entries.filter((row) => !isPreferenceOrigin(row.node));
+        const origins = entries.filter((row) => isPreferenceOrigin(row.node));
         if (!entries.length) {
           host.replaceChildren(Object.assign(document.createElement("div"), {
             className: "my-strains-graph-empty", textContent: "No ancestors meet the 2% contribution and two-contributor limits."
