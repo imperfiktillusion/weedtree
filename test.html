@@ -76,7 +76,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.006";
+      const WEEDTREE_VERSION = "5.2.007";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -904,7 +904,7 @@
       /* Apply opacity at the node-group level so nested shapes, labels, and
          strokes all dim together, regardless of their individual styling. */
       .node.compare-lineage-muted,
-      .link.compare-lineage-muted { opacity: 0.3; }
+      .link.compare-lineage-muted { opacity: 0.5; }
       .node.dimmed rect,
       .node.dimmed circle,
       .node.dimmed text,
@@ -1294,6 +1294,27 @@
         gap: calc(18px * var(--info-panel-scale));
         width: max-content;
         min-width: 100%;
+      }
+      .comparison-highlight-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: calc(7px * var(--info-panel-scale));
+        margin: calc(8px * var(--info-panel-scale)) 0 calc(12px * var(--info-panel-scale));
+        font-size: calc(12px * var(--info-panel-scale));
+      }
+      .comparison-highlight-controls button {
+        border: 1px solid #434343;
+        border-radius: 14px;
+        padding: calc(5px * var(--info-panel-scale)) calc(10px * var(--info-panel-scale));
+        background: white;
+        color: #434343;
+        cursor: pointer;
+        font: inherit;
+      }
+      .comparison-highlight-controls button[aria-pressed="true"] {
+        background: #434343;
+        color: white;
       }
       .comparison-add-strain {
         display: block;
@@ -1998,6 +2019,7 @@
         relatedProductsMode: "list",
         infoPanelZoom: initialPanelZoom,
         comparisonPanelZoom: initialPanelZoom,
+        comparisonHighlightMode: "all", // Alternative: "nearest".
       };
 
       const infoPanelState = {
@@ -4723,6 +4745,70 @@
         updateUrlForSelectedStrain(node);
       }
 
+      // Find the nearest common ancestor(s) for every selected pair. A nearest
+      // ancestor minimises the combined number of parent/variant steps from the
+      // two selected strains. Ties remain visible; other pairs can have different
+      // nearest ancestors. This is chart presentation only, not a new metric.
+      function getNearestSharedComparisonPaths(selections) {
+        const depths = selections.map((node) => getAncestorDepths(node));
+        const highlightedNodes = new Set(selections.map((node) => node.id));
+        const highlightedLinks = new Set();
+        const nearestIds = new Set();
+        const ancestryDistances = new Map();
+        const distancesFrom = (node) => {
+          if (!ancestryDistances.has(node.id)) {
+            ancestryDistances.set(node.id, getAncestorDepths(node));
+          }
+          return ancestryDistances.get(node.id);
+        };
+
+        // Include every shortest ancestral path to each nearest shared node.
+        // An exclusive side branch must not become bright simply because it
+        // eventually reaches an older ancestor shared by both strains.
+        function markShortestPaths(startNode, ancestorId) {
+          const seen = new Set();
+          function visit(node) {
+            if (!node || seen.has(node.id)) return;
+            seen.add(node.id);
+            highlightedNodes.add(node.id);
+            if (node.id === ancestorId) return;
+            const remaining = distancesFrom(node).get(ancestorId);
+            if (remaining === undefined) return;
+            getParentNodes(node, chartState.indexes).forEach((parent) => {
+              const parentDistance = distancesFrom(parent).get(ancestorId);
+              const step = node.variant && parent.name === node.variant ? 0 : 1;
+              if (parentDistance === undefined || parentDistance + step !== remaining) return;
+              highlightedLinks.add(getLineageLinkKey(parent.id, node.id));
+              visit(parent);
+            });
+          }
+          visit(startNode);
+        }
+
+        for (let i = 0; i < selections.length; i++) {
+          for (let j = i + 1; j < selections.length; j++) {
+            let closestDistance = Infinity;
+            const closestIds = [];
+            depths[i].forEach((firstDistance, id) => {
+              const secondDistance = depths[j].get(id);
+              if (secondDistance === undefined) return;
+              const distance = firstDistance + secondDistance;
+              if (distance < closestDistance) {
+                closestDistance = distance;
+                closestIds.length = 0;
+              }
+              if (distance === closestDistance) closestIds.push(id);
+            });
+            closestIds.forEach((ancestorId) => {
+              nearestIds.add(ancestorId);
+              markShortestPaths(selections[i], ancestorId);
+              markShortestPaths(selections[j], ancestorId);
+            });
+          }
+        }
+        return { highlightedNodes, highlightedLinks, nearestIds };
+      }
+
       function buildComparison(selections) {
         const lineages = selections.map((node) =>
           collectAncestorLineage(node, chartState.nodes, chartState.indexes),
@@ -4765,16 +4851,22 @@
           if (count === selections.length) fullySharedLinks.add(key);
         }
 
+        const nearest = getNearestSharedComparisonPaths(selections);
         return {
           selections, lineages, sharedLineage, combinedLineage,
           highlightedNodes, highlightedLinks, fullySharedLinks, lineageLinkKeys,
+          nearest,
           firstNode: selections[0], secondNode: selections[1],
         };
       }
 
-      function applyComparisonPresentation(comparison, { zoom = true } = {}) {
-        const { selections, combinedLineage, highlightedNodes,
-          highlightedLinks, fullySharedLinks, lineageLinkKeys } = comparison;
+      function applyComparisonPresentation(comparison, { zoom = true, renderPanel = true } = {}) {
+        const { selections, combinedLineage, fullySharedLinks, lineageLinkKeys } = comparison;
+        const nearestMode = pageState.comparisonHighlightMode === "nearest";
+        const highlightedNodes = nearestMode
+          ? comparison.nearest.highlightedNodes : comparison.highlightedNodes;
+        const highlightedLinks = nearestMode
+          ? comparison.nearest.highlightedLinks : comparison.highlightedLinks;
         const selectedIds = new Set(selections.map((node) => node.id));
         clearComparisonClasses();
         chartState.nodeSelection
@@ -4785,7 +4877,7 @@
           .classed("clicked", (node) => selectedIds.has(node.id))
           .style("opacity", (node) =>
             combinedLineage.has(node.id) && !highlightedNodes.has(node.id)
-              ? "0.3" : null,
+              ? "0.5" : null,
           );
         chartState.linkSelection
           .classed("dimmed", (link) =>
@@ -4795,9 +4887,10 @@
             const key = getLineageLinkKey(link.source, link.target);
             return lineageLinkKeys.has(key) && !highlightedLinks.has(key);
           })
-          .classed("compare-shared", (link) =>
-            fullySharedLinks.has(getLineageLinkKey(link.source, link.target)),
-          )
+          .classed("compare-shared", (link) => {
+            const key = getLineageLinkKey(link.source, link.target);
+            return highlightedLinks.has(key) && fullySharedLinks.has(key);
+          })
           .attr("stroke-width", (link) =>
             highlightedLinks.has(getLineageLinkKey(link.source, link.target))
               ? CHART_SIZING.comparisonSharedLinkWidth
@@ -4806,10 +4899,10 @@
           .style("opacity", (link) => {
             const key = getLineageLinkKey(link.source, link.target);
             return lineageLinkKeys.has(key) && !highlightedLinks.has(key)
-              ? "0.3" : null;
+              ? "0.5" : null;
           });
         chartState.focusedLineage = new Set(combinedLineage);
-        renderComparisonPanel(selections);
+        if (renderPanel) renderComparisonPanel(selections);
         adaptPanelHeightToLineage(
           "comparison",
           chartState.visibleNodes.filter((node) => combinedLineage.has(node.id)),
@@ -7038,6 +7131,38 @@
           relationships.appendChild(relationship);
         });
         if (statements.length) body.appendChild(relationships);
+
+        const controls = document.createElement("div");
+        controls.className = "comparison-highlight-controls";
+        const label = document.createElement("span");
+        label.textContent = "Chart highlighting:";
+        controls.appendChild(label);
+        [
+          ["all", "All shared ancestry"],
+          ["nearest", "Nearest shared ancestors"],
+        ].forEach(([mode, text]) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = text;
+          button.setAttribute("aria-pressed", String(pageState.comparisonHighlightMode === mode));
+          button.addEventListener("click", () => {
+            if (pageState.comparisonHighlightMode === mode) return;
+            pageState.comparisonHighlightMode = mode;
+            controls.querySelectorAll("button").forEach((item) => {
+              item.setAttribute("aria-pressed", String(item === button));
+            });
+            if (chartState.comparison) {
+              resetAllNodeHoverStates({ animate: false });
+              applyComparisonPresentation(chartState.comparison, {
+                zoom: false,
+                renderPanel: false,
+              });
+            }
+          });
+          controls.appendChild(button);
+        });
+        body.appendChild(controls);
+
         const columnsViewport = document.createElement("div");
         columnsViewport.className = "comparison-column-scroll";
         const columns = document.createElement("div");
