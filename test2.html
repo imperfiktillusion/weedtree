@@ -1848,6 +1848,7 @@
           <option value="abc">Sort: A–Z</option>
           <option value="brand" hidden>Sort: Brand</option>
           <option value="dominance">Sort: Dominance</option>
+          <option value="rating" hidden>Sort: Good / Bad</option>
         </select>
         <input id="myStrainsSearch" type="search" placeholder="Search strains or products" aria-label="Search strains or products" autocomplete="off" />
         <button id="myStrainsSelectedOnly" class="my-strains-medical" type="button" aria-pressed="false">My selections only</button>
@@ -9708,14 +9709,35 @@
         return !node.product?.trim() && variants.some((variant) => Boolean(variant.product?.trim()));
       }
 
-      function getMyStrainsDominanceCategory(node) {
-        // Use calculated ancestry proportions, not the spreadsheet's Dominance field.
-        const indica = node.effectiveIndicaPercentage;
-        const sativa = node.effectiveSativaPercentage;
-        if (!Number.isFinite(indica) || !Number.isFinite(sativa)) return "balanced";
-        if (indica > sativa + 0.00001) return "indica";
-        if (sativa > indica + 0.00001) return "sativa";
-        return "balanced";
+      // My Strains shows a marker for every entry, including neutral and
+      // early-generation strains whose chart markers are normally suppressed.
+      // The displayed figure retains the main chart's percentage wherever it
+      // has one; for suppressed markers it uses the calculated effective
+      // dominance (including the chart's neutral treatment of Unknown).
+      function getMyStrainsDominanceMarkerData(node) {
+        const chartMarker = getDominanceDistanceMarkerData(node);
+        const indica = node?.effectiveIndicaPercentage;
+        const sativa = node?.effectiveSativaPercentage;
+        const ruderalis = node?.effectiveRuderalisPercentage;
+        const effectiveMaximum = Math.max(
+          Number.isFinite(indica) ? indica : 0,
+          Number.isFinite(sativa) ? sativa : 0,
+          Number.isFinite(ruderalis) ? ruderalis : 0,
+        );
+        const percentage = chartMarker
+          ? chartMarker.dominantPercentage
+          : Math.round(effectiveMaximum);
+        const side = chartMarker?.side || (
+          (indica ?? 0) > (sativa ?? 0) ? "indica" :
+          (sativa ?? 0) > (indica ?? 0) ? "sativa" : "balanced"
+        );
+        return {
+          percentage,
+          label: `${percentage}%`,
+          side,
+          // Use the same continuously blended colour as the lineage node.
+          colour: getNodeLineageColour(node),
+        };
       }
 
       function openMyStrainsNodeInSingleMode(node) {
@@ -9742,14 +9764,22 @@
         }
       }
 
+      // Preserve the last non-rating order for within-group ordering when
+      // Good / Bad sorting is selected.
+      let myStrainsPreviousSort = "abc";
       function syncMyStrainsMedicalControls() {
         // Brand sorting applies to either NZ Medical or saved selections.
         const medical = document.getElementById("myStrainsMedical").getAttribute("aria-pressed") === "true";
         const selectedOnly = document.getElementById("myStrainsSelectedOnly").getAttribute("aria-pressed") === "true";
         const brandSort = document.querySelector('#myStrainsSort option[value="brand"]');
         const sort = document.getElementById("myStrainsSort");
-        brandSort.hidden = !(medical || selectedOnly);
-        if (brandSort.hidden && sort.value === "brand") sort.value = "abc";
+        const restrictedSortsAvailable = medical || selectedOnly;
+        brandSort.hidden = !restrictedSortsAvailable;
+        document.querySelector('#myStrainsSort option[value="rating"]').hidden = !restrictedSortsAvailable;
+        if (!restrictedSortsAvailable) {
+          if (myStrainsPreviousSort === "brand") myStrainsPreviousSort = "abc";
+          if (sort.value === "brand" || sort.value === "rating") sort.value = myStrainsPreviousSort;
+        }
       }
 
       function renderMyStrainsLibrary() {
@@ -9759,7 +9789,7 @@
         const nzOnly = document.getElementById("myStrainsMedical").getAttribute("aria-pressed") === "true";
         const selectedOnly = document.getElementById("myStrainsSelectedOnly").getAttribute("aria-pressed") === "true";
         const selectedSort = document.getElementById("myStrainsSort").value;
-        const sortMode = selectedSort === "brand" && !(nzOnly || selectedOnly) ? "abc" : selectedSort;
+        const sortMode = selectedSort === "rating" ? myStrainsPreviousSort : selectedSort;
         // A variant's base is a lineage reference, not a second library choice.
         const libraryNodes = chartState.nodes.filter((node) => !isMyStrainsVariantOnlyBase(node));
         const matches = libraryNodes.filter((node) => {
@@ -9774,6 +9804,12 @@
             (row?.Brand || "").toLowerCase().includes(search);
         }).sort((a, b) => {
           const byName = a.name.localeCompare(b.name);
+          if (selectedSort === "rating") {
+            const ratingRank = (node) => myStrainsRatings.get(node.name) === "Good" ? 0
+              : myStrainsRatings.get(node.name) === "Bad" ? 1 : 2;
+            const difference = ratingRank(a) - ratingRank(b);
+            if (difference) return difference;
+          }
           if (sortMode === "brand") {
             // The first alphabetical provider supplies the sort key for
             // cultivars associated with more than one provider.
@@ -9783,8 +9819,9 @@
             return brandA.localeCompare(brandB) || byName;
           }
           if (sortMode === "dominance") {
-            const order = {sativa:0, balanced:1, indica:2};
-            return order[getMyStrainsDominanceCategory(a)] - order[getMyStrainsDominanceCategory(b)] || byName;
+            // Sativa → Indica by the SAME continuous calculated position
+            // that orders lineage colours, rather than coarse categories.
+            return getLineageColourSortPosition(b) - getLineageColourSortPosition(a) || byName;
           }
           return byName;
         });
@@ -9805,6 +9842,11 @@
           const label = document.createElement("div"); label.className="my-strains-item-label";
           const name = document.createElement("div"); name.textContent = node.name;
           label.appendChild(name);
+          const products = getMyStrainsProducts(node);
+          if (products.length) {
+            const detail = document.createElement("div"); detail.className="my-strains-item-product";
+            detail.textContent = products.join("; "); label.appendChild(detail);
+          }
           const aliases = parseSemicolonSeparatedValues(node.alsoKnownAs);
           if (aliases.length) {
             const aka = document.createElement("div");
@@ -9812,18 +9854,10 @@
             aka.textContent = `AKA: ${aliases.join("; ")}`;
             label.appendChild(aka);
           }
-          const products = getMyStrainsProducts(node);
-          if (products.length) {
-            const detail = document.createElement("div"); detail.className="my-strains-item-product";
-            detail.textContent = products.join("; "); label.appendChild(detail);
-          }
           const buttons = document.createElement("div"); buttons.className="my-strains-rating";
           if (sortMode === "dominance") {
-            // Reuse the lineage chart's existing dominance marker data and
-            // its visibility rule, rather than inventing a second percentage.
-            const marker = getDominanceDistanceMarkerData(node);
-            if (marker) {
-              const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            const marker = getMyStrainsDominanceMarkerData(node);
+            const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
               icon.setAttribute("class", "my-strains-dominance-marker");
               icon.setAttribute("viewBox", "-15 -15 30 30");
               icon.setAttribute("role", "img");
@@ -9836,7 +9870,6 @@
               text.textContent = marker.label;
               icon.append(circle, text);
               buttons.appendChild(icon);
-            }
           }
           for (const rating of ["Good", "Bad"]) {
             const button = document.createElement("button");
@@ -9894,10 +9927,10 @@
         const entries = [...rowsByAncestor.values()].map((row) => {
           const filtered = {node: row.node};
           for (const group of ["Good", "Bad"]) filtered[group] = row[group].filter((v) => v >= minimumPill).sort((a,b) => b-a);
-          // Filtering hides tiny pills; it does not change the underlying
-          // Good/Bad average difference represented by the star.
-          filtered.good = row.Good.reduce((a,b)=>a+b,0);
-          filtered.bad = row.Bad.reduce((a,b)=>a+b,0);
+          // Both star position and row ordering use precisely the pills
+          // remaining after the 2% visibility threshold.
+          filtered.good = filtered.Good.reduce((a,b)=>a+b,0);
+          filtered.bad = filtered.Bad.reduce((a,b)=>a+b,0);
           filtered.delta = filtered.good-filtered.bad;
           return filtered;
         }).filter((row) => row.node && row.Good.length+row.Bad.length >= 2);
@@ -10011,7 +10044,12 @@
         });
         for (const id of ["myStrainsSearch", "myStrainsSort"]) {
           const control = document.getElementById(id);
-          control.addEventListener(id === "myStrainsSearch" ? "input" : "change", renderMyStrainsLibrary);
+          control.addEventListener(id === "myStrainsSearch" ? "input" : "change", () => {
+            if (id === "myStrainsSort" && control.value !== "rating") {
+              myStrainsPreviousSort = control.value;
+            }
+            renderMyStrainsLibrary();
+          });
         }
         document.getElementById("myStrainsClose").addEventListener("click", closeMyStrainsWorkspace);
         syncMyStrainsMedicalControls();
