@@ -76,7 +76,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.016";
+      const WEEDTREE_VERSION = "5.2.017";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -405,6 +405,7 @@
       #myStrainsSearch { flex:2 1 210px; }
       #myStrainsBrand { flex:1 1 165px; }
       #myStrainsDominance { flex:1 1 165px; }
+      #myStrainsSort { flex:0 1 155px; }
       .my-strains-medical { white-space:nowrap; border:1px solid #999; border-radius:18px; padding:7px 13px; background:white; color:#434343; cursor:pointer; font:inherit; font-size:.86rem; }
       .my-strains-medical[aria-pressed="true"] { background:#434343; color:white; border-color:#434343; }
       .my-strains-item:hover { background:rgba(67, 67, 67, .055); box-shadow:0 2px 8px rgba(0,0,0,.11); border-radius:4px; }
@@ -1840,6 +1841,11 @@
           <option value="sativa">Sativa dominant</option>
           <option value="indica">Indica dominant</option>
           <option value="balanced">Balanced</option>
+        </select>
+        <select id="myStrainsSort" aria-label="Sort My Strains library">
+          <option value="abc">Sort: A–Z</option>
+          <option value="brand">Sort: Brand</option>
+          <option value="dominance">Sort: Dominance</option>
         </select>
       </div>
       <div id="myStrainsTotals" class="my-strains-totals" aria-live="polite"></div>
@@ -9682,6 +9688,7 @@
         const selectedOnly = document.getElementById("myStrainsSelectedOnly").getAttribute("aria-pressed") === "true";
         const provider = document.getElementById("myStrainsBrand").value;
         const dominance = document.getElementById("myStrainsDominance").value;
+        const sortMode = document.getElementById("myStrainsSort").value;
         // A variant's base is a lineage reference, not a second library choice.
         const libraryNodes = chartState.nodes.filter((node) => !isMyStrainsVariantOnlyBase(node));
         const matches = libraryNodes.filter((node) => {
@@ -9700,7 +9707,22 @@
             node.alsoKnownAs?.toLowerCase().includes(search) ||
             products.some((product) => product.toLowerCase().includes(search)) ||
             (row?.Brand || "").toLowerCase().includes(search);
-        }).sort((a, b) => a.name.localeCompare(b.name));
+        }).sort((a, b) => {
+          const byName = a.name.localeCompare(b.name);
+          if (sortMode === "brand") {
+            // The first alphabetical provider supplies the sort key for
+            // cultivars associated with more than one provider.
+            const brandA = [...getMyStrainsProviderNames(a)].sort((x,y)=>x.localeCompare(y))[0];
+            const brandB = [...getMyStrainsProviderNames(b)].sort((x,y)=>x.localeCompare(y))[0];
+            if (!brandA || !brandB) return brandA ? -1 : brandB ? 1 : byName;
+            return brandA.localeCompare(brandB) || byName;
+          }
+          if (sortMode === "dominance") {
+            const order = {sativa:0, balanced:1, indica:2};
+            return order[getMyStrainsDominanceCategory(a)] - order[getMyStrainsDominanceCategory(b)] || byName;
+          }
+          return byName;
+        });
 
         const counts = {Good:0, Meh:0, Bad:0};
         libraryNodes.forEach((node) => {
@@ -9782,7 +9804,9 @@
           filtered.delta = filtered.good-filtered.bad;
           return filtered;
         }).filter((row) => row.node && row.Good.length+row.Bad.length >= 2);
-        entries.sort((a,b) => Math.abs(b.delta)-Math.abs(a.delta) || a.node.name.localeCompare(b.node.name));
+        // Positive differences (Good) first, negative differences (Bad) last.
+        // Origins are sorted by this same rule in their own section.
+        entries.sort((a,b) => b.delta-a.delta || a.node.name.localeCompare(b.node.name));
         const normal = entries.filter((row) => getSpecialType(row.node) !== "origin");
         const origins = entries.filter((row) => getSpecialType(row.node) === "origin");
         if (!entries.length) {
@@ -9816,7 +9840,7 @@
           starPoints.push(`${Math.cos(angle)*radius},${Math.sin(angle)*radius}`);
         }
         function drawRow(row) {
-          svg.appendChild(svgElement("text",{x:labelWidth-12,y:y+4,"font-size":12,"text-anchor":"end",fill:"#434343","font-family":"Poppins, Arial, sans-serif"},row.node.name));
+          svg.appendChild(svgElement("text",{x:labelWidth-12,y:y+4,"font-size":14,"text-anchor":"end",fill:"#434343","font-family":"Poppins, Arial, sans-serif"},row.node.name));
           function drawPills(values,direction,palette) {
             let cumulative=0;
             for (let i=0;i<values.length;i++) {
@@ -9840,7 +9864,7 @@
         for (const row of normal) drawRow(row);
         if (origins.length) {
           if (normal.length) y+=lineHeight;
-          svg.appendChild(svgElement("text",{x:labelWidth-12,y:y,"font-size":12,"font-weight":600,"text-anchor":"end",fill:"#777"},"Origins"));
+          svg.appendChild(svgElement("text",{x:labelWidth-12,y:y,"font-size":14,"font-weight":700,"text-anchor":"end",fill:"#434343"},"Origins"));
           y+=lineHeight;
           for (const row of origins) drawRow(row);
         }
@@ -9867,7 +9891,7 @@
           nzMedicalButton.setAttribute("aria-pressed", String(nzMedicalButton.getAttribute("aria-pressed") !== "true"));
           renderMyStrainsLibrary();
         });
-        for (const id of ["myStrainsSearch", "myStrainsBrand", "myStrainsDominance"]) {
+        for (const id of ["myStrainsSearch", "myStrainsBrand", "myStrainsDominance", "myStrainsSort"]) {
           const control = document.getElementById(id);
           control.addEventListener(id === "myStrainsSearch" ? "input" : "change", renderMyStrainsLibrary);
         }
