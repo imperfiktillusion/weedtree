@@ -406,6 +406,7 @@
       #myStrainsBrand { flex:1 1 165px; }
       #myStrainsDominance { flex:1 1 165px; }
       #myStrainsSort { flex:0 1 155px; }
+      .my-strains-actions [hidden] { display:none !important; }
       .my-strains-medical { white-space:nowrap; border:1px solid #999; border-radius:18px; padding:7px 13px; background:white; color:#434343; cursor:pointer; font:inherit; font-size:.86rem; }
       .my-strains-medical[aria-pressed="true"] { background:#434343; color:white; border-color:#434343; }
       .my-strains-item:hover, .my-strains-item.is-related-hover { background:rgba(67, 67, 67, .10); box-shadow:0 2px 8px rgba(0,0,0,.11); border-radius:4px; }
@@ -435,8 +436,8 @@
       .my-strains-rating { display:flex; flex-shrink:0; gap:3px; }
       .my-strains-rating button { display:grid; place-items:center; width:29px; height:29px; border:0; border-radius:0; background:none; color:#666; cursor:pointer; padding:1px; }
       .my-strains-rating button svg { width:28px; height:28px; display:block; overflow:visible; color:#555; }
-      .my-strains-rating button .face-disc { fill:#fff; stroke:currentColor; stroke-width:2.3; }
-      .my-strains-rating button .face-feature { fill:currentColor; }
+      .my-strains-rating button .face-outer, .my-strains-rating button .face-feature { fill:#454545; }
+      .my-strains-rating button .face-disc { fill:#fff; }
       .my-strains-rating button[data-rating="Good"][aria-pressed="true"] .face-disc { fill:#8cd82d; }
       .my-strains-rating button[data-rating="Bad"][aria-pressed="true"] .face-disc { fill:#e6a1aa; }
       .my-strains-empty { padding:16px 0; color:#777; }
@@ -1845,14 +1846,14 @@
       <div class="my-strains-actions">
         <select id="myStrainsSort" aria-label="Sort My Strains library">
           <option value="abc">Sort: A–Z</option>
-          <option value="brand">Sort: Brand</option>
+          <option value="brand" hidden>Sort: Brand</option>
           <option value="dominance">Sort: Dominance</option>
         </select>
         <input id="myStrainsSearch" type="search" placeholder="Search strains or products" aria-label="Search strains or products" autocomplete="off" />
         <button id="myStrainsSelectedOnly" class="my-strains-medical" type="button" aria-pressed="false">My selections only</button>
         <button id="myStrainsMedical" class="my-strains-medical" type="button" aria-pressed="false">NZ Medical</button>
-        <select id="myStrainsBrand" aria-label="Filter by product provider"><option value="">All providers</option></select>
-        <select id="myStrainsDominance" aria-label="Filter by calculated dominance">
+        <select id="myStrainsBrand" aria-label="Filter by product provider" hidden><option value="">All providers</option></select>
+        <select id="myStrainsDominance" aria-label="Filter by calculated dominance" hidden>
           <option value="">All dominance</option>
           <option value="sativa">Sativa dominant</option>
           <option value="indica">Indica dominant</option>
@@ -9646,14 +9647,14 @@
       // Compare mode selections and of the source spreadsheet.
       const MY_STRAINS_STORAGE_KEY = "weedtree.myStrains.ratings.v1";
       const myStrainsRatings = new Map();
-      // Clean SVG shapes based on the original solid-eye, heavy-ring faces.
-      // Meh remains a supported saved value but is not offered in the UI.
-      const MY_STRAINS_ICONS = Object.freeze({
-        Good: '<circle class="face-disc" cx="12" cy="12" r="10.8"/><circle class="face-feature" cx="8.2" cy="9.1" r="2.15"/><circle class="face-feature" cx="15.8" cy="9.1" r="2.15"/><path class="face-feature" d="M5.7 14.1 Q12 19.4 18.3 14.1 L19.35 16.25 Q12 22.05 4.65 16.25 Z"/>',
-        Meh: '<circle class="face-disc" cx="12" cy="12" r="10.8"/><circle class="face-feature" cx="8.2" cy="9.1" r="2.15"/><circle class="face-feature" cx="15.8" cy="9.1" r="2.15"/><rect class="face-feature" x="5.9" y="16.1" width="12.2" height="2.2"/>',
-        Bad: '<circle class="face-disc" cx="12" cy="12" r="10.8"/><circle class="face-feature" cx="8.2" cy="9.1" r="2.15"/><circle class="face-feature" cx="15.8" cy="9.1" r="2.15"/><path class="face-feature" d="M4.65 17.8 Q12 10.3 19.35 17.8 L18.25 19.65 Q12 14.4 5.75 19.65 Z"/>',
-      });
-
+      // Face contours traced from the supplied original reference images,
+      // mapped to a 24x24 vector canvas; colours are applied in CSS.
+      const MY_STRAINS_FACE_BASE = '<ellipse class="face-outer" cx="12" cy="12" rx="11.91" ry="10.30"/><ellipse class="face-disc" cx="12" cy="12" rx="9.68" ry="8.05"/><ellipse class="face-feature" cx="8.55" cy="9.27" rx="2.22" ry="2.05"/><ellipse class="face-feature" cx="15.45" cy="9.27" rx="2.22" ry="2.05"/>';
+      const MY_STRAINS_ICONS = {
+        Good: MY_STRAINS_FACE_BASE + '<path class="face-feature" d="M6.73 15.05 C10.0 17.08 13.82 17.12 17.24 15.06 L18.33 16.92 C14.3 19.53 9.73 19.49 5.65 16.90 Z"/>',
+        Meh: MY_STRAINS_FACE_BASE + '<rect class="face-feature" x="6.17" y="15.71" width="11.65" height="2.22"/>',
+        Bad: MY_STRAINS_FACE_BASE + '<path class="face-feature" d="M5.66 16.78 C9.45 14.22 14.25 14.12 18.34 16.72 L17.25 18.61 C13.8 16.44 10.08 16.39 6.76 18.62 Z"/>',
+      };
       function loadMyStrainsRatings() {
         try {
           const saved = JSON.parse(localStorage.getItem(MY_STRAINS_STORAGE_KEY) || "{}");
@@ -9748,15 +9749,32 @@
         }
       }
 
+      function syncMyStrainsMedicalControls() {
+        const medical = document.getElementById("myStrainsMedical").getAttribute("aria-pressed") === "true";
+        const provider = document.getElementById("myStrainsBrand");
+        const dominanceFilter = document.getElementById("myStrainsDominance");
+        const brandSort = document.querySelector('#myStrainsSort option[value="brand"]');
+        const sort = document.getElementById("myStrainsSort");
+        provider.hidden = !medical;
+        dominanceFilter.hidden = !medical;
+        brandSort.hidden = !medical;
+        if (!medical) {
+          provider.value = "";
+          dominanceFilter.value = "";
+          if (sort.value === "brand") sort.value = "abc";
+        }
+      }
+
       function renderMyStrainsLibrary() {
         if (!chartState.isPrepared) return;
         const list = document.getElementById("myStrainsList");
         const search = document.getElementById("myStrainsSearch").value.trim().toLowerCase();
         const nzOnly = document.getElementById("myStrainsMedical").getAttribute("aria-pressed") === "true";
         const selectedOnly = document.getElementById("myStrainsSelectedOnly").getAttribute("aria-pressed") === "true";
-        const provider = document.getElementById("myStrainsBrand").value;
-        const dominance = document.getElementById("myStrainsDominance").value;
-        const sortMode = document.getElementById("myStrainsSort").value;
+        const provider = nzOnly ? document.getElementById("myStrainsBrand").value : "";
+        const dominance = nzOnly ? document.getElementById("myStrainsDominance").value : "";
+        const selectedSort = document.getElementById("myStrainsSort").value;
+        const sortMode = selectedSort === "brand" && !nzOnly ? "abc" : selectedSort;
         // A variant's base is a lineage reference, not a second library choice.
         const libraryNodes = chartState.nodes.filter((node) => !isMyStrainsVariantOnlyBase(node));
         const matches = libraryNodes.filter((node) => {
@@ -9993,6 +10011,7 @@
         const nzMedicalButton = document.getElementById("myStrainsMedical");
         nzMedicalButton.addEventListener("click", () => {
           nzMedicalButton.setAttribute("aria-pressed", String(nzMedicalButton.getAttribute("aria-pressed") !== "true"));
+          syncMyStrainsMedicalControls();
           renderMyStrainsLibrary();
         });
         for (const id of ["myStrainsSearch", "myStrainsBrand", "myStrainsDominance", "myStrainsSort"]) {
@@ -10000,6 +10019,7 @@
           control.addEventListener(id === "myStrainsSearch" ? "input" : "change", renderMyStrainsLibrary);
         }
         document.getElementById("myStrainsClose").addEventListener("click", closeMyStrainsWorkspace);
+        syncMyStrainsMedicalControls();
         renderMyStrainsLibrary();
         renderMyStrainsGraph();
         // The graph is redrawn only when its available width changes, so SVG
