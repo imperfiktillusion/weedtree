@@ -4,7 +4,7 @@ This document contains only new requirements confirmed from 17 December 2026 onw
 
 ## Baseline and scope
 
-- The source baseline began with `weedtree-main.zip` supplied on 17 December 2026; continue from the delivered multi-strain comparison implementation. The user identifies v5.2.003 as the preceding baseline; this release is v5.2.004. Preserve unaffected behaviour.
+- The source baseline began with `weedtree-main.zip` supplied on 17 December 2026; continue from the delivered multi-strain comparison implementation. The user identifies v5.2.003 as the preceding baseline; this release is v5.2.005. Preserve unaffected behaviour.
 - The lineage database supplied as `Pasted text(2).txt` on 17 December 2026 may be used as reference data for checking changes.
 - Leave `test.html` untouched; do not create automated tests at this stage.
 - Defer backup work until separately requested.
@@ -33,3 +33,11 @@ This document contains only new requirements confirmed from 17 December 2026 onw
 - Show non-highlighted nodes and links within selected ancestral lineages at 30% opacity rather than 50%; ensure the dimming actually renders. Keep unrelated background appearance unchanged.
 - Highlight links traversed by all selected strains in pink, restoring the existing shared-link accent; retain full visibility of connecting paths to shared ancestors.
 - When hovering over a node during an active comparison, highlight only ancestry and links belonging to the combined selected lineages. Do not pick up unrelated background branches.
+
+## Compare-mode refinements (v5.2.005)
+
+- Let the comparison panel expand leftward to accommodate selected strain columns, limited by available screen width. Preserve horizontal column scrolling on small screens.
+- For comparisons of more than two strains, show only relationship descriptions that apply to the entire selected group, rather than a separate description for every pair. Retain the existing two-strain descriptions.
+- Once two strains are selected, clicking or keyboard-activating chart nodes must not add or remove strains. Additional strains must be selected through search opened from the **Add another strain to compare** button; removal remains in the comparison column title.
+- Ensure non-highlighted nodes and links within the selected ancestral lineages render at 30% opacity; shared nodes and the paths connecting them to selected strains remain fully visible.
+- Retain the currently agreed 20% contribution threshold for the comparison panel; chart highlighting remains independent of that panel filter.

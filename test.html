@@ -76,7 +76,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.004";
+      const WEEDTREE_VERSION = "5.2.005";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -1279,8 +1279,13 @@
         overflow-wrap: anywhere;
       }
 
-      #comparisonPanel.multi-comparison {
+      /* Let columns determine comparison width up to the available screen width,
+         including the initial two-column comparison. */
+      #comparisonPanel {
         width: min(calc(100vw - var(--safe-area-left) - var(--safe-area-right) - 2 * var(--chart-info-panel-gap)), var(--comparison-desired-width));
+      }
+      body.panel-bottom-sheet #comparisonPanel {
+        width: 100%;
       }
       #comparisonPanel .info-panel-body { overflow-x: auto; }
       .comparison-panel-columns {
@@ -4342,7 +4347,10 @@
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           const selectedNodeId = node.id;
-          handleStrainSelection(node);
+          if (!(pageState.selectionMode === "compare" &&
+              chartState.comparisonSelections.length >= 2)) {
+            handleStrainSelection(node);
+          }
           window.requestAnimationFrame(() => {
             const visibleNode = chartState.visibleNodes.find(
               (candidate) => candidate.id === selectedNodeId,
@@ -4492,6 +4500,10 @@
         if (performance.now() < (node.suppressClickUntil || 0)) return;
 
         resetNodeHoverForSelection(this, node);
+        // Further comparisons must be initiated through the panel's Add button
+        // and selected from search; clicking background nodes cannot add/remove.
+        if (pageState.selectionMode === "compare" &&
+            chartState.comparisonSelections.length >= 2) return;
         handleStrainSelection(node);
       }
 
@@ -4795,7 +4807,11 @@
           .classed("compare-lineage-muted", (node) =>
             combinedLineage.has(node.id) && !highlightedNodes.has(node.id),
           )
-          .classed("clicked", (node) => selectedIds.has(node.id));
+          .classed("clicked", (node) => selectedIds.has(node.id))
+          .style("opacity", (node) =>
+            combinedLineage.has(node.id) && !highlightedNodes.has(node.id)
+              ? "0.3" : null,
+          );
         chartState.linkSelection
           .classed("dimmed", (link) =>
             !lineageLinkKeys.has(getLineageLinkKey(link.source, link.target)),
@@ -4811,7 +4827,12 @@
             highlightedLinks.has(getLineageLinkKey(link.source, link.target))
               ? CHART_SIZING.comparisonSharedLinkWidth
               : CHART_SIZING.linkWidth,
-          );
+          )
+          .style("opacity", (link) => {
+            const key = getLineageLinkKey(link.source, link.target);
+            return lineageLinkKeys.has(key) && !highlightedLinks.has(key)
+              ? "0.3" : null;
+          });
         chartState.focusedLineage = new Set(combinedLineage);
         renderComparisonPanel(selections);
         adaptPanelHeightToLineage(
@@ -4856,12 +4877,14 @@
 
       function clearComparisonClasses() {
         chartState.nodeSelection?.classed("compare-shared", false)
-          .classed("compare-lineage-muted", false);
+          .classed("compare-lineage-muted", false)
+          .style("opacity", null);
         chartState.linkSelection
           ?.classed("compare-first-only", false)
           .classed("compare-second-only", false)
           .classed("compare-shared", false)
-          .classed("compare-lineage-muted", false);
+          .classed("compare-lineage-muted", false)
+          .style("opacity", null);
       }
 
       function clearChartFocus({ resetView = true } = {}) {
@@ -4885,7 +4908,8 @@
           ?.classed("dimmed", false)
           .classed("clicked", false)
           .classed("compare-shared", false)
-          .classed("compare-lineage-muted", false);
+          .classed("compare-lineage-muted", false)
+          .style("opacity", null);
         syncNodeAccessibilityState();
         chartState.linkSelection
           ?.classed("dimmed", false)
@@ -4893,6 +4917,7 @@
           .classed("compare-second-only", false)
           .classed("compare-shared", false)
           .classed("compare-lineage-muted", false)
+          .style("opacity", null)
           .attr("stroke-width", CHART_SIZING.linkWidth);
 
         if (resetView) resetZoom();
@@ -6993,6 +7018,30 @@
         );
       }
 
+      // With three or more strains, describe only ancestry common to the
+      // entire selected group, not every pairwise relationship.
+      function getGroupComparisonRelationshipStatements(selections) {
+        const depths = selections.map((node) => getAncestorDepths(node));
+        const shared = [...depths[0]].filter(([id]) =>
+          !selections.some((node) => node.id === id) &&
+          depths.every((map) => map.has(id)),
+        );
+        if (!shared.length) return [];
+        // The closest common ancestry makes the group relationship useful
+        // without flooding the panel with very distant root ancestors.
+        const nearest = shared.map(([id]) => ({
+          id,
+          sum: depths.reduce((total, map) => total + map.get(id), 0),
+        })).sort((a, b) => a.sum - b.sum);
+        const minimum = nearest[0].sum;
+        return nearest.filter((entry) => entry.sum === minimum).map(({ id }) => {
+          const ancestor = chartState.indexes.nodesById.get(id);
+          return ancestor
+            ? `All selected strains share ${ancestor.name} as an ancestor.`
+            : null;
+        }).filter(Boolean);
+      }
+
       function renderComparisonPanel(selections) {
         const panel = document.getElementById("comparisonPanel");
         const body = document.getElementById("comparisonPanelBody");
@@ -7001,23 +7050,19 @@
         body.replaceChildren();
         panel.classList.toggle("multi-comparison", selections.length > 2);
         panel.style.setProperty("--comparison-desired-width",
-          `${Math.max(380, selections.length * 220 + 70)}px`);
+          `${Math.max(380, selections.length * 245 + 52)}px`);
         const relationships = document.createElement("div");
         relationships.className = "comparison-relationships";
-        for (let i = 0; i < selections.length; i++) {
-          for (let j = i + 1; j < selections.length; j++) {
-            getComparisonRelationshipStatements(selections[i], selections[j]).forEach(
-              (statement) => {
-                const relationship = document.createElement("div");
-                relationship.className = "comparison-relationship";
-                relationship.textContent = selections.length === 2 ? statement
-                  : `${selections[i].name} / ${selections[j].name}: ${statement}`;
-                relationships.appendChild(relationship);
-              },
-            );
-          }
-        }
-        body.appendChild(relationships);
+        const statements = selections.length === 2
+          ? getComparisonRelationshipStatements(selections[0], selections[1])
+          : getGroupComparisonRelationshipStatements(selections);
+        statements.forEach((statement) => {
+          const relationship = document.createElement("div");
+          relationship.className = "comparison-relationship";
+          relationship.textContent = statement;
+          relationships.appendChild(relationship);
+        });
+        if (statements.length) body.appendChild(relationships);
         const columnsViewport = document.createElement("div");
         columnsViewport.className = "comparison-column-scroll";
         const columns = document.createElement("div");
