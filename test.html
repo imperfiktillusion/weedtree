@@ -76,7 +76,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.011";
+      const WEEDTREE_VERSION = "5.2.012";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -862,8 +862,9 @@
       .node.clicked:not(.compare-selected) .node-background {
         stroke: var(--chart-selected); stroke-width: 8px;
       }
-      /* Base chart convention: pink marks shared ancestry, black marks
-         products. Comparison selection red matches the instruction text. */
+      /* Reuse the existing chart colours: selected = instruction red,
+         shared = magenta, product = black. A node receives only one outer
+         comparison outline, immediately adjacent to its product border. */
       .node .compare-outline { fill: none; pointer-events: none; display: none; }
       .node.compare-shared:not(.compare-selected):not(.has-product) .node-background {
         stroke: var(--chart-hover-highlight); stroke-width: 3px;
@@ -871,21 +872,12 @@
       .node.compare-selected:not(.has-product) .node-background {
         stroke: #d00000; stroke-width: 4px;
       }
-      /* Keep the original black border on products and place pink outside it.
-         When selected, put the red selection outline outside the pink. */
       .node.has-product .node-background { stroke: var(--chart-product-stroke); }
-      .node.compare-shared.has-product .compare-outline-shared,
-      .node.compare-selected.has-product .compare-outline-shared,
-      .node.compare-shared.compare-selected .compare-outline-shared {
-        display: block;
-        stroke: var(--chart-hover-highlight);
-        stroke-width: 3px;
+      .node.compare-shared.has-product:not(.compare-selected) .compare-outline-shared {
+        display: block; stroke: var(--chart-hover-highlight); stroke-width: 3px;
       }
-      .node.compare-selected.has-product .compare-outline-selected,
-      .node.compare-shared.compare-selected .compare-outline-selected {
-        display: block;
-        stroke: #d00000;
-        stroke-width: 4px;
+      .node.compare-selected.has-product .compare-outline-selected {
+        display: block; stroke: #d00000; stroke-width: 4px;
       }
       .node.highlighted:not(.has-product):not(.compare-selected) .node-background {
         stroke: var(--chart-hover-highlight); stroke-width: 3px;
@@ -1319,6 +1311,19 @@
         width: 100%;
         /* Only scroll once full available viewport width is exhausted. */
         min-width: var(--comparison-required-width, 0px);
+      }
+      .comparison-threshold {
+        display: flex;
+        align-items: center;
+        gap: calc(12px * var(--info-panel-scale));
+        margin-top: calc(14px * var(--info-panel-scale));
+        font-size: calc(13px * var(--info-panel-scale));
+      }
+      .comparison-threshold input {
+        width: min(220px, 40vw);
+        min-width: 90px;
+        accent-color: #434343;
+        direction: rtl;
       }
       .comparison-add-strain {
         display: block;
@@ -2026,6 +2031,7 @@
         relatedProductsMode: "list",
         infoPanelZoom: initialPanelZoom,
         comparisonPanelZoom: initialPanelZoom,
+        comparisonContributionThreshold: 20,
       };
 
       const infoPanelState = {
@@ -4243,8 +4249,8 @@
           .attr("stroke-width", CHART_SIZING.nodeStrokeWidth);
 
         // Separate SVG outlines keep the product's existing black border intact.
-        [{ className: "compare-outline-shared", inset: 3 },
-         { className: "compare-outline-selected", inset: 8 }].forEach(({ className, inset }) => {
+        [{ className: "compare-outline-shared", inset: 2 },
+         { className: "compare-outline-selected", inset: 2.5 }].forEach(({ className, inset }) => {
           chartState.nodeVisualSelection.append("rect")
             .attr("class", `compare-outline ${className}`)
             .attr("rx", CHART_SIZING.nodeHeight / 2 + inset)
@@ -5377,6 +5383,9 @@
             CHART_BEHAVIOUR.infoPanelZoomMaximum;
         }
 
+        if (panelType === "comparison" && !panel.hidden && chartState.comparisonSelections.length >= 2) {
+          updateComparisonColumnSizing(chartState.comparisonSelections);
+        }
         if (panelType === "info" && !panel.hidden) {
           window.requestAnimationFrame(syncFocusedInfoColumnHeight);
         }
@@ -7019,9 +7028,10 @@
       }
 
       function getMultiComparisonContributorRows(selections) {
-        // Treat the selected set as one comparison, not as a union of pairwise
-        // comparisons. Preserve the original >=20% requirement, extending it
-        // to every selected lineage. (Two-strain results are unchanged.)
+        // The threshold is a user-controlled display filter applied to every
+        // selected lineage. Zero always means a genuine positive contribution;
+        // an absent ancestor is never represented as 0%.
+        const threshold = pageState.comparisonContributionThreshold;
         const contributions = selections.map((node) => new Map(
           buildAncestorContributionRows(node,
             calculateAncestorContributions(node, chartState.nodes, chartState.indexes),
@@ -7029,7 +7039,9 @@
         ));
         const commonIds = [...contributions[0].keys()].filter((id) =>
           !selections.some((node) => node.id === id) &&
-          contributions.every((rows) => rows.has(id) && rows.get(id).exactPercentage >= 20),
+          contributions.every((rows) => rows.has(id) &&
+            rows.get(id).exactPercentage > 0 &&
+            rows.get(id).exactPercentage >= threshold),
         );
         return contributions.map((rows) => commonIds.map((id) => ({
           ancestor: rows.get(id).ancestor,
@@ -7041,6 +7053,34 @@
         ));
       }
 
+      function getComparisonColumnWidths(selections) {
+        const scale = pageState.comparisonPanelZoom;
+        const measure = document.createElement("canvas").getContext("2d");
+        measure.font = `${16 * scale}px Roboto, Arial, sans-serif`;
+        const widths = selections.map((node) => Math.max(165 * scale,
+          Math.ceil(measure.measureText(node.name).width + 49 * scale)));
+        const gap = 12 * scale;
+        const requiredWidth = widths.reduce((a,b) => a+b, 0) + gap * (widths.length-1);
+        return { widths, requiredWidth, scale };
+      }
+
+      function applyComparisonColumnWidths(columns, selections) {
+        const {widths,requiredWidth} = getComparisonColumnWidths(selections);
+        columns.style.setProperty("--comparison-required-width", `${requiredWidth}px`);
+        columns.style.setProperty("--comparison-column-widths",
+          widths.map(width => `minmax(${width}px, 1fr)`).join(" "));
+      }
+
+      function updateComparisonColumnSizing(selections) {
+        const panel = document.getElementById("comparisonPanel");
+        if (!panel || !selections?.length) return;
+        const {requiredWidth,scale} = getComparisonColumnWidths(selections);
+        panel.style.setProperty("--comparison-desired-width",
+          `${Math.max(180 * scale, requiredWidth + 52 * scale)}px`);
+        const columns = panel.querySelector(".comparison-panel-columns");
+        if (columns) applyComparisonColumnWidths(columns, selections);
+      }
+
       function renderComparisonPanel(selections) {
         const panel = document.getElementById("comparisonPanel");
         const body = document.getElementById("comparisonPanelBody");
@@ -7048,19 +7088,7 @@
         const contributorsByStrain = getMultiComparisonContributorRows(selections);
         body.replaceChildren();
         panel.classList.toggle("multi-comparison", selections.length > 2);
-        // Size each column to fit its complete title and remove control.
-        // Unused screen width is used before scrolling; titles never wrap.
-        const scale = parseFloat(getComputedStyle(panel).getPropertyValue("--info-panel-scale")) || 1;
-        const measure = document.createElement("canvas").getContext("2d");
-        measure.font = `${16 * scale}px Roboto, Arial, sans-serif`;
-        const minimumWidths = selections.map((node) =>
-          Math.max(165 * scale, Math.ceil(measure.measureText(node.name).width + 49 * scale)),
-        );
-        const gap = 12 * scale;
-        const requiredWidth = minimumWidths.reduce((a, b) => a + b, 0) +
-          gap * (selections.length - 1);
-        panel.style.setProperty("--comparison-desired-width",
-          `${Math.max(380, requiredWidth + 52 * scale)}px`);
+        updateComparisonColumnSizing(selections);
         const relationships = document.createElement("div");
         relationships.className = "comparison-relationships";
         const statements = selections.length === 2
@@ -7078,9 +7106,8 @@
         const columns = document.createElement("div");
         columns.className = "comparison-panel-columns";
         columns.style.setProperty("--comparison-count", selections.length);
-        columns.style.setProperty("--comparison-required-width", `${requiredWidth}px`);
-        columns.style.setProperty("--comparison-column-widths",
-          minimumWidths.map((width) => `minmax(${width}px, 1fr)`).join(" "));
+        // Widths are kept in sync with the current panel zoom by the helper.
+        applyComparisonColumnWidths(columns, selections);
         selections.forEach((node, index) => {
           const column = document.createElement("section");
           column.className = "comparison-panel-column";
@@ -7105,7 +7132,7 @@
           } else {
             const empty = document.createElement("div");
             empty.className = "comparison-panel-empty";
-            empty.textContent = "No shared ancestors at 20% or above.";
+            empty.textContent = `No shared ancestors at ${pageState.comparisonContributionThreshold}% or above.`;
             column.appendChild(empty);
           }
           const productsSection = createComparisonProductsSection(node);
@@ -7114,6 +7141,46 @@
         });
         columnsViewport.appendChild(columns);
         body.appendChild(columnsViewport);
+        const thresholdControl = document.createElement("label");
+        thresholdControl.className = "comparison-threshold";
+        const thresholdLabel = document.createElement("span");
+        thresholdLabel.textContent = "Minimum shared contribution";
+        const thresholdRange = document.createElement("input");
+        thresholdRange.type = "range";
+        thresholdRange.min = "0";
+        thresholdRange.max = "20";
+        thresholdRange.step = "1";
+        thresholdRange.value = String(pageState.comparisonContributionThreshold);
+        thresholdRange.setAttribute("aria-label", "Minimum shared ancestor contribution percentage");
+        const thresholdValue = document.createElement("output");
+        thresholdValue.textContent = `${pageState.comparisonContributionThreshold}%`;
+        thresholdRange.addEventListener("input", () => {
+          pageState.comparisonContributionThreshold = Number(thresholdRange.value);
+          thresholdValue.textContent = `${pageState.comparisonContributionThreshold}%`;
+          // Only the contribution rows change; leave selection and chart untouched.
+          const rowsByStrain = getMultiComparisonContributorRows(selections);
+          columns.querySelectorAll(".comparison-panel-column").forEach((column, index) => {
+            const oldRows = column.querySelector(".comparison-contributors-grid, .comparison-panel-empty");
+            if (oldRows) oldRows.remove();
+            const entries = rowsByStrain[index];
+            let newRows;
+            if (entries.length) {
+              newRows = document.createElement("div");
+              appendComparisonContributorRows(newRows, entries.map(({ancestor,displayedPercentage}) => ({
+                ancestor, firstDisplayedPercentage: displayedPercentage,
+              })), "firstPercentage");
+              // Move the generated grid into the original position.
+              newRows = newRows.firstElementChild;
+            } else {
+              newRows = document.createElement("div");
+              newRows.className = "comparison-panel-empty";
+              newRows.textContent = `No shared ancestors at ${pageState.comparisonContributionThreshold}% or above.`;
+            }
+            column.insertBefore(newRows, column.querySelector(".comparison-panel-products"));
+          });
+        });
+        thresholdControl.append(thresholdLabel, thresholdRange, thresholdValue);
+        body.appendChild(thresholdControl);
         const addButton = document.createElement("button");
         addButton.type = "button";
         addButton.className = "comparison-add-strain";
@@ -7148,6 +7215,7 @@
         resetAutomaticPanelHeight(panel);
         setPanelZoom("comparison", pageState.comparisonPanelZoom);
         panel.hidden = false;
+        updateComparisonColumnSizing(selections);
       }
 
       function getChartBounds(nodes) {
@@ -9279,7 +9347,7 @@
         );
         const minimumHeight = isBottomSheet
           ? collapsedHeight
-          : Math.min(180, requestedMaximumHeight);
+          : Math.min(panel.id === "comparisonPanel" ? 65 : 180, requestedMaximumHeight);
         const maximumHeight = Math.max(minimumHeight, requestedMaximumHeight);
 
         return {
