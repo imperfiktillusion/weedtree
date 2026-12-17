@@ -528,33 +528,6 @@
         box-shadow: none;
       }
 
-      .comparison-selected-heading {
-        padding: 10px 15px 5px;
-        color: #666;
-        font: 600 13px "Roboto", Arial, sans-serif;
-      }
-      .comparison-selected-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        padding: 7px 15px;
-        color: #434343;
-        font: 18px "Roboto", Arial, sans-serif;
-      }
-      .comparison-remove-strain {
-        flex: 0 0 auto;
-        border: 0;
-        background: transparent;
-        color: #434343;
-        font-size: 23px;
-        cursor: pointer;
-      }
-      .comparison-results-heading { border-top: 1px solid #bbb; }
-      #strainDropdown.has-comparison-selections {
-        overflow-y: auto;
-        overscroll-behavior: contain;
-      }
       #strainDropdown [role="option"] {
         box-sizing: border-box;
         width: 100%;
@@ -1333,6 +1306,10 @@
       }
 
       .comparison-panel-column-title {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: calc(8px * var(--info-panel-scale));
         margin-bottom: calc(8px * var(--info-panel-scale));
         padding-bottom: calc(5px * var(--info-panel-scale));
         border-bottom: 1px solid #888;
@@ -1340,6 +1317,21 @@
         font-weight: 400;
         line-height: 1.2;
         overflow-wrap: anywhere;
+      }
+
+      .comparison-column-remove {
+        flex: 0 0 auto;
+        width: calc(25px * var(--info-panel-scale));
+        height: calc(25px * var(--info-panel-scale));
+        border: 1px solid #888;
+        border-radius: 50%;
+        background: transparent;
+        color: #434343;
+        font: 400 calc(20px * var(--info-panel-scale))/1 Arial, sans-serif;
+        cursor: pointer;
+      }
+      .comparison-column-remove:hover, .comparison-column-remove:focus-visible {
+        background: #eee;
       }
 
       .comparison-panel-products {
@@ -6941,7 +6933,6 @@
 
         const productSection = document.createElement("div");
         productSection.className = "comparison-panel-products";
-        productSection.hidden = true;
         appendInfoPanelHeading(
           productSection,
           "NZ Medical Cannabis Products",
@@ -7006,14 +6997,24 @@
         const columns = document.createElement("div");
         columns.className = "comparison-panel-columns";
         columns.style.setProperty("--comparison-count", selections.length);
-        const productSections = [];
         selections.forEach((node, index) => {
           const column = document.createElement("section");
           column.className = "comparison-panel-column";
           const title = document.createElement("div");
           title.className = "comparison-panel-column-title";
-          title.textContent = node.name;
+          const titleLabel = document.createElement("span");
+          titleLabel.textContent = node.name;
+          const removeButton = document.createElement("button");
+          removeButton.type = "button";
+          removeButton.className = "comparison-column-remove";
+          removeButton.textContent = "×";
+          removeButton.setAttribute("aria-label", `Remove ${node.name} from comparison`);
+          removeButton.title = `Remove ${node.name} from comparison`;
+          removeButton.addEventListener("click", () => removeComparisonSelection(node.id));
+          title.append(titleLabel, removeButton);
           column.appendChild(title);
+          const productsSection = createComparisonProductsSection(node);
+          if (productsSection) column.appendChild(productsSection);
           if (sharedAncestors.length) {
             const rows = sharedAncestors.map(({ ancestor, percentages }) => ({
               ancestor, firstDisplayedPercentage: Math.round(percentages[index]),
@@ -7024,11 +7025,6 @@
             empty.className = "comparison-panel-empty";
             empty.textContent = "No shared ancestors at 20% or above.";
             column.appendChild(empty);
-          }
-          const productsSection = createComparisonProductsSection(node);
-          if (productsSection) {
-            column.appendChild(productsSection);
-            productSections.push(productsSection);
           }
           columns.appendChild(column);
         });
@@ -7061,37 +7057,6 @@
           renderCurrentViewToSvg("comparison", downloadComparisonLink);
         });
         actions.append(document.createElement("br"), downloadComparisonLink);
-
-        if (productSections.length) {
-          const productsToggle = document.createElement("a");
-          productsToggle.href = "#";
-          productsToggle.textContent = "Show NZ Medical Cannabis Products";
-          productsToggle.setAttribute("aria-expanded", "false");
-          productsToggle.addEventListener("click", (event) => {
-            event.preventDefault();
-            const willOpen = Boolean(
-              productSections[0].hidden,
-            );
-            productSections.forEach((section) => {
-                section.hidden = !willOpen;
-              });
-            productsToggle.textContent = willOpen
-              ? "Close NZ Medical Cannabis Products"
-              : "Show NZ Medical Cannabis Products";
-            productsToggle.setAttribute("aria-expanded", String(willOpen));
-
-            window.requestAnimationFrame(() => {
-              if (chartState.focusedLineage) {
-                const activeNodes = chartState.visibleNodes.filter((candidate) =>
-                  chartState.focusedLineage.has(candidate.id),
-                );
-                adaptPanelHeightToLineage("comparison", activeNodes);
-                zoomToLineage(chartState.focusedLineage);
-              }
-            });
-          });
-          actions.append(document.createElement("br"), productsToggle);
-        }
 
         body.appendChild(actions);
 
@@ -8543,10 +8508,13 @@
           .filter(
             (node) =>
               !node.name.toLowerCase().includes("unknown") &&
-              !chartState.comparisonSelections.some((selected) => selected.id === node.id) &&
+              (pageState.selectionMode === "compare"
+                ? !chartState.comparisonSelections.some((selected) => selected.id === node.id)
+                : node.id !== chartState.comparisonSelections[0]?.id) &&
               (node.name.toLowerCase().includes(normalisedSearch) ||
-                node.product?.toLowerCase().includes(normalisedSearch) ||
-                node.alsoKnownAs?.toLowerCase().includes(normalisedSearch)),
+                node.alsoKnownAs?.toLowerCase().includes(normalisedSearch) ||
+                getProductsForStrainAndVariants(node).some((product) =>
+                  product.toLowerCase().includes(normalisedSearch))),
           )
           .sort((a, b) => a.name.localeCompare(b.name));
       }
@@ -8603,44 +8571,12 @@
       function renderStrainDropdown(matches, searchText) {
         const dropdown = document.getElementById("strainDropdown");
         dropdown.replaceChildren();
-        dropdown.classList.toggle("has-comparison-selections",
-          pageState.selectionMode === "compare" && chartState.comparisonSelections.length > 0);
         searchState.matches = matches;
         searchState.activeIndex = -1;
         document.getElementById("searchResultsStatus").textContent = matches.length
           ? `${matches.length} strain${matches.length === 1 ? "" : "s"} found.`
           : "No matching strains found.";
 
-        if (pageState.selectionMode === "compare" && chartState.comparisonSelections.length) {
-          const heading = document.createElement("div");
-          heading.className = "comparison-selected-heading";
-          heading.textContent = `Selected for comparison (${chartState.comparisonSelections.length})`;
-          dropdown.appendChild(heading);
-          chartState.comparisonSelections.forEach((selected) => {
-            const row = document.createElement("div");
-            row.className = "comparison-selected-row";
-            const label = document.createElement("span");
-            label.textContent = selected.name;
-            const remove = document.createElement("button");
-            remove.type = "button";
-            remove.className = "comparison-remove-strain";
-            remove.textContent = "×";
-            remove.setAttribute("aria-label", `Remove ${selected.name} from comparison`);
-            remove.addEventListener("click", () => {
-              removeComparisonSelection(selected.id);
-              renderStrainDropdown(getMatchingStrains(searchText), searchText);
-              document.getElementById("strainSearch").focus();
-            });
-            row.append(label, remove);
-            dropdown.appendChild(row);
-          });
-          if (matches.length) {
-            const resultsHeading = document.createElement("div");
-            resultsHeading.className = "comparison-selected-heading comparison-results-heading";
-            resultsHeading.textContent = "Search results";
-            dropdown.appendChild(resultsHeading);
-          }
-        }
         matches.forEach((strain, index) => {
           const item = document.createElement("div");
           item.id = `strain-option-${index}`;
@@ -8671,7 +8607,7 @@
           appendDetailValues("AKA", presentation.alternateNames);
           appendDetailValues(
             "NZ Products",
-            parseSemicolonSeparatedValues(strain.product),
+            getProductsForStrainAndVariants(strain),
           );
 
           item.addEventListener("click", () => chooseSearchResult(strain));
@@ -8681,8 +8617,7 @@
           dropdown.appendChild(item);
         });
 
-        setSearchExpanded(matches.length > 0 ||
-          (pageState.selectionMode === "compare" && chartState.comparisonSelections.length > 0));
+        setSearchExpanded(matches.length > 0);
         if (matches.length) updateActiveSearchOption(0);
       }
 
@@ -8713,9 +8648,7 @@
         if (searchText) stopSearchPlaceholderBlink();
 
         if (!searchText) {
-          if (pageState.selectionMode === "compare") {
-            renderStrainDropdown([], "");
-          } else clearSearchResults();
+          clearSearchResults();
           return;
         }
 
@@ -8759,8 +8692,8 @@
         stopSearchPlaceholderBlink();
         searchInput.addEventListener("focus", () => {
           updateStrainDropdownPosition();
-          if (pageState.selectionMode === "compare") {
-            renderStrainDropdown([], searchInput.value);
+          if (searchInput.value) {
+            renderStrainDropdown(getMatchingStrains(searchInput.value), searchInput.value);
           }
         });
         searchInput.addEventListener("input", handleStrainSearchInput);
@@ -8886,9 +8819,6 @@
           if (popup === searchPopup) {
             startSearchPlaceholderBlink();
             document.getElementById("strainSearch").focus();
-            if (pageState.selectionMode === "compare") {
-              renderStrainDropdown([], "");
-            }
           } else {
             popup.focus();
           }
