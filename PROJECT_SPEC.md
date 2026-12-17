@@ -1,0 +1,26 @@
+# WeedTree — Project Specification
+
+This document contains only new requirements confirmed from 17 December 2026 onwards, or older requirements explicitly requested for inclusion. Do not reconstruct earlier requirements from code, past conversations, or assumptions.
+
+## Baseline and scope
+
+- The current live source baseline is the `weedtree-main.zip` supplied on 17 December 2026. Preserve unaffected behaviour.
+- The lineage database supplied as `Pasted text(2).txt` on 17 December 2026 may be used as reference data for checking changes.
+- Leave `test.html` untouched; do not create automated tests at this stage.
+- Defer backup work until separately requested.
+
+## Development practice
+
+- Apply the current Dev Project rules, including investigation before changes, proportionate validation, and delta-only release ZIPs.
+- Record only new confirmed requirements or items explicitly directed to be added to this document. Do not backfill historical requirements.
+
+## Compare mode — multiple selected strains
+
+- Extend Compare mode to an unlimited number of selected strains while preserving its existing two-strain starting workflow: enter Compare, choose a first strain, choose a second, zoom to their combined lineage, and open the comparison panel.
+- After two strains are selected, display a ribbon-style **Add another strain to compare** button below the strain data columns and above the existing links in the comparison panel. Its action uses the existing instruction, search, and selection flow. Each additional selection immediately expands the chart comparison and adds a column to the panel.
+- Integrate a selected-strains list above the search results inside the existing search dropdown, with a control to remove any selected strain individually. Removing a strain updates the comparison. With one remaining, return to the pending second-strain state.
+- Retain the current comparison panel presentation by adding a column for each selected strain; the panel expands to the left. On mobile, allow horizontal scrolling of the columns.
+- Keep displaying existing family-relationship information; review its presentation separately after practical use.
+- In Compare mode show the full ancestral lineage of every selected strain. The selected strains themselves are fully visible. Every strain present in more than one selected lineage is fully visible. Any strain on a direct ancestral path between a selected strain and a shared strain is fully visible, even if it is in only one selected lineage. Strains in the selected ancestral lineages that meet none of those conditions are shown at 50% visibility. Apply the same path emphasis to lineage links, while retaining the existing appearance of unrelated strains and links. This rule applies starting with two selected strains.
+- Preserve existing contribution thresholds for this iteration. Do not redesign the report, change its underlying ancestry weighting, or introduce similarity scoring.
+- Leave link-sharing design unchanged pending a separate decision.

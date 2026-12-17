@@ -21,7 +21,7 @@
       property="og:description"
       content="Explore cannabis strain ancestry, follow lineage contributions, and compare how strains are related in an interactive family tree."
     />
-    <meta property="og:image" content="https://weedtree.fyi/assets/weedtree-social-preview.png" />
+    <meta property="og:image" content="https://weedtree.fyi/assets/weedtree-social-preview.png?v=20260824" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -36,7 +36,7 @@
       name="twitter:description"
       content="Explore cannabis strain ancestry, follow lineage contributions, and compare how strains are related in an interactive family tree."
     />
-    <meta name="twitter:image" content="https://weedtree.fyi/assets/weedtree-social-preview.png" />
+    <meta name="twitter:image" content="https://weedtree.fyi/assets/weedtree-social-preview.png?v=20260824" />
     <meta
       name="twitter:image:alt"
       content="The WeedTree cannabis strain family tree."
@@ -528,6 +528,33 @@
         box-shadow: none;
       }
 
+      .comparison-selected-heading {
+        padding: 10px 15px 5px;
+        color: #666;
+        font: 600 13px "Roboto", Arial, sans-serif;
+      }
+      .comparison-selected-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 7px 15px;
+        color: #434343;
+        font: 18px "Roboto", Arial, sans-serif;
+      }
+      .comparison-remove-strain {
+        flex: 0 0 auto;
+        border: 0;
+        background: transparent;
+        color: #434343;
+        font-size: 23px;
+        cursor: pointer;
+      }
+      .comparison-results-heading { border-top: 1px solid #bbb; }
+      #strainDropdown.has-comparison-selections {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
       #strainDropdown [role="option"] {
         box-sizing: border-box;
         width: 100%;
@@ -898,6 +925,10 @@
         stroke: var(--chart-related-product-highlight) !important;
         stroke-width: 4px !important;
       }
+      .node.compare-lineage-muted rect,
+      .node.compare-lineage-muted circle,
+      .node.compare-lineage-muted text,
+      .link.compare-lineage-muted { opacity: 0.5; }
       .node.dimmed rect,
       .node.dimmed circle,
       .node.dimmed text,
@@ -1272,14 +1303,30 @@
         overflow-wrap: anywhere;
       }
 
+      #comparisonPanel.multi-comparison {
+        width: min(calc(100vw - var(--safe-area-left) - var(--safe-area-right) - 2 * var(--chart-info-panel-gap)), var(--comparison-desired-width));
+      }
+      #comparisonPanel .info-panel-body { overflow-x: auto; }
       .comparison-panel-columns {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-columns: repeat(var(--comparison-count, 2), minmax(calc(175px * var(--info-panel-scale)), 1fr));
         gap: calc(18px * var(--info-panel-scale));
         width: max-content;
         min-width: 100%;
-        max-width: 100%;
       }
+      .comparison-add-strain {
+        display: block;
+        margin: calc(12px * var(--info-panel-scale)) 0;
+        padding: 6px 12px;
+        border: 2px solid #434343;
+        border-radius: 18px;
+        background: #fff;
+        color: #434343;
+        font: 400 calc(13px * var(--info-panel-scale)) "Poppins", Arial, sans-serif;
+        cursor: pointer;
+      }
+      .comparison-add-strain:hover { background: #eee; }
+      .comparison-column-scroll { max-width: 100%; overflow-x: auto; }
 
       .comparison-panel-column {
         min-width: 0;
@@ -1379,7 +1426,7 @@
 
       @media (max-width: 600px) and (orientation: portrait) {
         body.panel-bottom-sheet .comparison-panel-columns {
-          grid-template-columns: minmax(0, 1fr);
+          grid-template-columns: repeat(var(--comparison-count, 2), minmax(calc(175px * var(--info-panel-scale)), 1fr));
           gap: calc(16px * var(--info-panel-scale));
         }
 
@@ -1714,29 +1761,38 @@
       <h2 id="welcomePopupTitle">Welcome to Weedtree, the family tree of cannabis strains</h2>
 
       <p>
-        With the massive variability in effects, I’ve always been curious about
-        how cannabis strain lineages relate between the strains I prefer. So I
-        built the lineage chart I couldn’t find elsewhere.
+        With the massive variability in effects, I’ve always been curious about 
+        how cannabis strain lineages relate, particularly between the strains I 
+        prefer. So I built the lineage chart I couldn’t find elsewhere.
       </p>
 
       <p>
-        WeedTree is a work in progress, compiled from many international sources,
-        which often disagree. I have also made practical simplifications around
-        cultivars, phenotypes, clones, variants, renaming, and disputed pedigrees
-        so the information can be represented as a navigable family tree. The
-        chart is therefore likely to contain errors and remains far from complete.
+        WeedTree is a work in progress, compiled from many international sources 
+        that often disagree, particularly around older or proprietary cultivars. 
+        I’ve made practical simplifications around cultivars, phenotypes, clones, 
+        variants, renaming, lost breeding history, and disputed pedigrees so the 
+        information can be represented as a navigable family tree. The chart now 
+        covers a substantial range of historical and modern cannabis lineages, but 
+        gaps, uncertainties, and errors will inevitably remain.
+      </p>
+      
+      <p>
+        Ancestor contribution percentages are calculated from the relationships 
+        recorded in the chart. Where explicit parent weightings are known, those 
+        weightings are used; otherwise recorded parents are treated as equal 
+        contributors. These percentages are useful for exploring lineage, but should 
+        not be interpreted as measured genetic composition. They cannot account for 
+        selective breeding, gene expression, phenotype selection, genetic recombination, 
+        undocumented backcrossing, or inaccuracies in the underlying pedigree information.
       </p>
 
       <p>
-        Ancestor contribution percentages are calculated from the relationships
-        recorded in the chart. Where explicit parent weightings are provided,
-        those weightings are used; otherwise recorded parents are treated as equal
-        contributors. They are useful for exploring lineage, but they should not
-        be interpreted as measured genetic composition. They cannot account for
-        selective breeding, gene expression, phenotype selection, backcrossing,
-        or inaccuracies in the underlying pedigree information.
+        Node colours indicate the strain’s broad indica–sativa dominance, with the 
+        displayed percentage calculated from the lineage recorded in the chart. These 
+        percentages are intended as a visual guide to ancestry and should not be treated 
+        as measured botanical or genetic composition.
       </p>
-
+      
       <p>
         Nothing on this website should be taken as medical, legal, or other
         professional advice. All information is provided for general interest
@@ -1963,35 +2019,35 @@
       });
 
       const INDICA_ORDER = Object.freeze([
-        "Purple Afghan Indica Landraces",
-        "Afghan/Pakistan Indica Landraces",
+        "Purple Afghani Indica Landraces",
+        "Afghani/Pakistani Indica Landraces",
         "Hindu Kush Landraces",
         "Nepalese Indica Landraces",
-        "India Indica Landraces",
-        "Thailand Indica Landraces",
+        "Indian Indica Landraces",
+        "Thai Indica Landraces",
         "African Indica Landraces",
         "North American Indica Landraces",
       ]);
 
       const SATIVA_ORDER = Object.freeze([
         "Kashmir Sativa Landraces",
-        "South India Sativa Landraces",
+        "South Indian Sativa Landraces",
         "Burmese Sativa Landraces",
         "Thai Sativa Landraces",
         "Chocolate Thai Sativa Landraces",
         "Purple Thai Sativa Landraces",
-        "Cambodia Sativa Landraces",
-        "Indonesia Sativa Landraces",
+        "Cambodian Sativa Landraces",
+        "Indonesian Sativa Landraces",
         "North African Sativa Landraces",
         "Central African Sativa Landraces",
         "East African Sativa Landraces",
         "South African Sativa Landraces",
         "American Pacific Sativa Landraces",  
-        "Mexico Sativa Landraces",
+        "Mexican Sativa Landraces",
         "Jamaican Sativa Landraces",
         "Panama Sativa Landraces",
         "Colombian Sativa Landraces",
-        "Brazil Sativa Landraces",
+        "Brazilian Sativa Landraces",
         "Hawaiian Sativa Landraces",
       ]);
 
@@ -3773,7 +3829,7 @@
         if (pageState.selectionMode === "compare") {
           return Boolean(
             chartState.comparison &&
-              chartState.comparisonSelections.length === 2,
+              chartState.comparisonSelections.length >= 2,
           );
         }
 
@@ -3830,16 +3886,7 @@
         if (!isFocusedChartLayoutActive()) return null;
 
         if (pageState.selectionMode === "compare") {
-          const { firstLineage, secondLineage } = chartState.comparison;
-          return new Set(
-            chartState.links
-              .filter(
-                (link) =>
-                  (firstLineage.has(link.source) && firstLineage.has(link.target)) ||
-                  (secondLineage.has(link.source) && secondLineage.has(link.target)),
-              )
-              .map((link) => getLineageLinkKey(link.source, link.target)),
-          );
+          return new Set(chartState.comparison.lineageLinkKeys);
         }
 
         const ancestorLinkKeys = collectTraversedLineageLinkKeys(
@@ -4669,71 +4716,103 @@
         updateUrlForSelectedStrain(node);
       }
 
-      function applyComparisonPresentation(
-        firstNode,
-        secondNode,
-        comparison,
-        { zoom = true } = {},
-      ) {
-        const {
-          firstLineage,
-          secondLineage,
-          sharedLineage,
-          combinedLineage,
-        } = comparison;
+      function buildComparison(selections) {
+        const lineages = selections.map((node) =>
+          collectAncestorLineage(node, chartState.nodes, chartState.indexes),
+        );
+        const combinedLineage = new Set(lineages.flatMap((lineage) => [...lineage]));
+        const occurrenceCount = new Map();
+        lineages.forEach((lineage) => lineage.forEach((id) =>
+          occurrenceCount.set(id, (occurrenceCount.get(id) || 0) + 1),
+        ));
+        const sharedLineage = new Set(
+          [...occurrenceCount].filter(([, count]) => count >= 2).map(([id]) => id),
+        );
+        const highlightedNodes = new Set([
+          ...sharedLineage, ...selections.map((node) => node.id),
+        ]);
+        const highlightedLinks = new Set();
+        const lineageLinkKeys = new Set();
+        const linkOccurrenceCount = new Map();
 
+        // A link is part of a lineage only when it is traversed from a selected
+        // strain. Do not use endpoint membership to infer links between branches.
+        selections.forEach((node) => {
+          const keys = collectTraversedLineageLinkKeys(node);
+          keys.forEach((key) => {
+            lineageLinkKeys.add(key);
+            linkOccurrenceCount.set(key, (linkOccurrenceCount.get(key) || 0) + 1);
+          });
+        });
+
+        // Walk each selected strain toward every shared ancestor. The complete
+        // connecting paths, not just shared nodes, remain fully visible.
+        const pathMemo = new Map();
+        const activePaths = new Set();
+        function markPaths(node) {
+          if (!node || activePaths.has(node.id)) return false;
+          if (pathMemo.has(node.id)) return pathMemo.get(node.id);
+          activePaths.add(node.id);
+          let connects = sharedLineage.has(node.id);
+          if (node.variant) {
+            const parent = chartState.indexes.nodesByName.get(node.variant);
+            if (parent && combinedLineage.has(parent.id) && markPaths(parent)) {
+              highlightedNodes.add(parent.id);
+              highlightedLinks.add(getLineageLinkKey(parent.id, node.id));
+              connects = true;
+            }
+          } else {
+            getParentNodes(node, chartState.indexes).forEach((parent) => {
+              if (combinedLineage.has(parent.id) && markPaths(parent)) {
+                highlightedNodes.add(parent.id);
+                highlightedLinks.add(getLineageLinkKey(parent.id, node.id));
+                connects = true;
+              }
+            });
+          }
+          if (connects) highlightedNodes.add(node.id);
+          activePaths.delete(node.id);
+          pathMemo.set(node.id, connects);
+          return connects;
+        }
+        selections.forEach(markPaths);
+        for (const [key, count] of linkOccurrenceCount) {
+          if (count >= 2) highlightedLinks.add(key);
+        }
+
+        return {
+          selections, lineages, sharedLineage, combinedLineage,
+          highlightedNodes, highlightedLinks, lineageLinkKeys,
+          firstNode: selections[0], secondNode: selections[1],
+        };
+      }
+
+      function applyComparisonPresentation(comparison, { zoom = true } = {}) {
+        const { selections, combinedLineage, highlightedNodes,
+          highlightedLinks, lineageLinkKeys } = comparison;
+        const selectedIds = new Set(selections.map((node) => node.id));
+        clearComparisonClasses();
         chartState.nodeSelection
           .classed("dimmed", (node) => !combinedLineage.has(node.id))
-          .classed(
-            "clicked",
-            (node) => node.id === firstNode.id || node.id === secondNode.id,
+          .classed("compare-lineage-muted", (node) =>
+            combinedLineage.has(node.id) && !highlightedNodes.has(node.id),
           )
-          .classed("compare-shared", (node) => sharedLineage.has(node.id));
-
+          .classed("clicked", (node) => selectedIds.has(node.id));
         chartState.linkSelection
-          .classed("dimmed", (link) => {
-            const inFirst =
-              firstLineage.has(link.source) && firstLineage.has(link.target);
-            const inSecond =
-              secondLineage.has(link.source) && secondLineage.has(link.target);
-            return !inFirst && !inSecond;
+          .classed("dimmed", (link) =>
+            !lineageLinkKeys.has(getLineageLinkKey(link.source, link.target)),
+          )
+          .classed("compare-lineage-muted", (link) => {
+            const key = getLineageLinkKey(link.source, link.target);
+            return lineageLinkKeys.has(key) && !highlightedLinks.has(key);
           })
-          .classed("compare-first-only", (link) => {
-            const inFirst =
-              firstLineage.has(link.source) && firstLineage.has(link.target);
-            const inSecond =
-              secondLineage.has(link.source) && secondLineage.has(link.target);
-            return inFirst && !inSecond;
-          })
-          .classed("compare-second-only", (link) => {
-            const inFirst =
-              firstLineage.has(link.source) && firstLineage.has(link.target);
-            const inSecond =
-              secondLineage.has(link.source) && secondLineage.has(link.target);
-            return inSecond && !inFirst;
-          })
-          .classed("compare-shared", (link) => {
-            const inFirst =
-              firstLineage.has(link.source) && firstLineage.has(link.target);
-            const inSecond =
-              secondLineage.has(link.source) && secondLineage.has(link.target);
-            return inFirst && inSecond;
-          })
-          .attr("stroke-width", (link) => {
-            const inFirst =
-              firstLineage.has(link.source) && firstLineage.has(link.target);
-            const inSecond =
-              secondLineage.has(link.source) && secondLineage.has(link.target);
-            if (inFirst && inSecond) {
-              return CHART_SIZING.comparisonSharedLinkWidth;
-            }
-            return inFirst || inSecond
-              ? CHART_SIZING.comparisonLinkWidth
-              : CHART_SIZING.linkWidth;
-          });
-
+          .attr("stroke-width", (link) =>
+            highlightedLinks.has(getLineageLinkKey(link.source, link.target))
+              ? CHART_SIZING.comparisonSharedLinkWidth
+              : CHART_SIZING.linkWidth,
+          );
         chartState.focusedLineage = new Set(combinedLineage);
-        renderComparisonPanel(firstNode, secondNode);
+        renderComparisonPanel(selections);
         adaptPanelHeightToLineage(
           "comparison",
           chartState.visibleNodes.filter((node) => combinedLineage.has(node.id)),
@@ -4742,46 +4821,23 @@
         if (zoom) zoomToLineage(combinedLineage);
       }
 
-      function compareNodes(firstNode, secondNode) {
+      function compareNodes(...nodes) {
+        const selections = nodes.length === 1 && Array.isArray(nodes[0])
+          ? nodes[0] : nodes;
+        if (selections.length < 2) return;
         resetAllNodeHoverStates({ animate: false });
         removeChartOverlays();
-
-        const firstLineage = collectAncestorLineage(
-          firstNode,
-          chartState.nodes,
-          chartState.indexes,
-        );
-        const secondLineage = collectAncestorLineage(
-          secondNode,
-          chartState.nodes,
-          chartState.indexes,
-        );
-        const sharedLineage = new Set(
-          [...firstLineage].filter((nodeId) => secondLineage.has(nodeId)),
-        );
-        const combinedLineage = new Set([...firstLineage, ...secondLineage]);
-        const comparison = {
-          firstNode,
-          secondNode,
-          firstLineage,
-          secondLineage,
-          sharedLineage,
-          combinedLineage,
-        };
-
+        const comparison = buildComparison(selections);
         chartState.focusedNode = null;
-        chartState.comparisonSelections = [firstNode, secondNode];
+        chartState.comparisonSelections = [...selections];
         chartState.comparison = comparison;
-        chartState.focusedLineage = new Set(combinedLineage);
+        chartState.focusedLineage = new Set(comparison.combinedLineage);
         updateComparisonSelectionMessage();
-
         if (pageState.chartScope === "focused") renderChartCanvas();
-        applyComparisonPresentation(
-          firstNode,
-          secondNode,
-          comparison,
-        );
-        updateUrlForComparison(firstNode, secondNode);
+        applyComparisonPresentation(comparison);
+        // The existing two-strain URL format is retained until URL sharing
+        // for multi-strain comparisons is discussed separately.
+        updateUrlForComparison(selections[0], selections[1]);
       }
 
       function combineContributions(
@@ -4798,11 +4854,13 @@
       }
 
       function clearComparisonClasses() {
-        chartState.nodeSelection?.classed("compare-shared", false);
+        chartState.nodeSelection?.classed("compare-shared", false)
+          .classed("compare-lineage-muted", false);
         chartState.linkSelection
           ?.classed("compare-first-only", false)
           .classed("compare-second-only", false)
-          .classed("compare-shared", false);
+          .classed("compare-shared", false)
+          .classed("compare-lineage-muted", false);
       }
 
       function clearChartFocus({ resetView = true } = {}) {
@@ -4825,13 +4883,15 @@
         chartState.nodeSelection
           ?.classed("dimmed", false)
           .classed("clicked", false)
-          .classed("compare-shared", false);
+          .classed("compare-shared", false)
+          .classed("compare-lineage-muted", false);
         syncNodeAccessibilityState();
         chartState.linkSelection
           ?.classed("dimmed", false)
           .classed("compare-first-only", false)
           .classed("compare-second-only", false)
           .classed("compare-shared", false)
+          .classed("compare-lineage-muted", false)
           .attr("stroke-width", CHART_SIZING.linkWidth);
 
         if (resetView) resetZoom();
@@ -4917,6 +4977,7 @@
         clearComparisonClasses();
         chartState.nodeSelection
           .classed("dimmed", false)
+          .classed("compare-lineage-muted", false)
           .classed("clicked", (candidate) => candidate.id === node.id);
         chartState.linkSelection
           .classed("dimmed", false)
@@ -4948,37 +5009,30 @@
         clearSelectionUrl();
       }
 
+      function removeComparisonSelection(nodeId) {
+        const remaining = chartState.comparisonSelections.filter(
+          (node) => node.id !== nodeId,
+        );
+        if (remaining.length >= 2) compareNodes(remaining);
+        else if (remaining.length === 1) {
+          showPendingComparisonSelection(remaining[0], { restoreFullChart: true });
+          clearComparisonPanel();
+        } else {
+          clearChartFocus();
+        }
+      }
+
       function handleComparisonSelection(node) {
         const selections = chartState.comparisonSelections;
-
-        if (selections.length === 1 && selections[0].id === node.id) {
-          clearChartFocus({ resetView: false });
+        if (selections.some((selected) => selected.id === node.id)) {
+          removeComparisonSelection(node.id);
           return;
         }
-
-        if (selections.length === 2) {
-          const clickedIndex = selections.findIndex(
-            (selectedNode) => selectedNode.id === node.id,
-          );
-
-          if (clickedIndex !== -1) {
-            const remainingNode = selections[clickedIndex === 0 ? 1 : 0];
-            showPendingComparisonSelection(remainingNode, {
-              restoreFullChart: true,
-            });
-            return;
-          }
-
-          showPendingComparisonSelection(node, { restoreFullChart: true });
-          return;
-        }
-
-        if (selections.length !== 1) {
+        if (selections.length === 0) {
           showPendingComparisonSelection(node);
-          return;
+        } else {
+          compareNodes([...selections, node]);
         }
-
-        compareNodes(selections[0], node);
       }
 
       function handleStrainSelection(node) {
@@ -6897,86 +6951,99 @@
         return productSection;
       }
 
-      function renderComparisonPanel(firstNode, secondNode) {
+      function getMultiComparisonContributorRows(selections) {
+        if (selections.length === 2) {
+          return getSharedAncestorContributions(selections[0], selections[1])
+            .map((row) => ({ ancestor: row.ancestor,
+              percentages: [row.firstPercentage, row.secondPercentage],
+            }));
+        }
+        const contributions = selections.map((node) =>
+          calculateAncestorContributions(node, chartState.nodes, chartState.indexes),
+        );
+        const ancestorIds = new Set(contributions.flatMap((map) => [...map.keys()]));
+        return [...ancestorIds].map((id) => {
+          const ancestor = chartState.indexes.nodesById.get(id);
+          const percentages = contributions.map((map, index) =>
+            selections[index].id === id ? 0 : (map.get(id) || 0),
+          );
+          return { ancestor, percentages };
+        }).filter(({ ancestor, percentages }) => ancestor &&
+          percentages.filter((value) => value >= 20).length >= 2,
+        ).sort((a, b) =>
+          Math.max(...b.percentages) - Math.max(...a.percentages) ||
+          a.ancestor.name.localeCompare(b.ancestor.name),
+        );
+      }
+
+      function renderComparisonPanel(selections) {
         const panel = document.getElementById("comparisonPanel");
         const body = document.getElementById("comparisonPanelBody");
         if (!panel || !body) return;
-
-        const sharedAncestors = getSharedAncestorContributions(
-          firstNode,
-          secondNode,
-        );
-
-        sharedAncestors.forEach((row) => {
-          if (
-            Math.round(row.firstPercentage) !== row.firstDisplayedPercentage ||
-            Math.round(row.secondPercentage) !== row.secondDisplayedPercentage
-          ) {
-            console.warn(
-              "Comparison contribution display mismatch detected:",
-              row,
-            );
-          }
-        });
-
+        const sharedAncestors = getMultiComparisonContributorRows(selections);
         body.replaceChildren();
-
+        panel.classList.toggle("multi-comparison", selections.length > 2);
+        panel.style.setProperty("--comparison-desired-width",
+          `${Math.max(380, selections.length * 220 + 70)}px`);
         const relationships = document.createElement("div");
         relationships.className = "comparison-relationships";
-        getComparisonRelationshipStatements(firstNode, secondNode).forEach(
-          (statement) => {
-            const relationship = document.createElement("div");
-            relationship.className = "comparison-relationship";
-            relationship.textContent = statement;
-            relationships.appendChild(relationship);
-          },
-        );
+        for (let i = 0; i < selections.length; i++) {
+          for (let j = i + 1; j < selections.length; j++) {
+            getComparisonRelationshipStatements(selections[i], selections[j]).forEach(
+              (statement) => {
+                const relationship = document.createElement("div");
+                relationship.className = "comparison-relationship";
+                relationship.textContent = selections.length === 2 ? statement
+                  : `${selections[i].name} / ${selections[j].name}: ${statement}`;
+                relationships.appendChild(relationship);
+              },
+            );
+          }
+        }
         body.appendChild(relationships);
-
+        const columnsViewport = document.createElement("div");
+        columnsViewport.className = "comparison-column-scroll";
         const columns = document.createElement("div");
         columns.className = "comparison-panel-columns";
-
-        const firstColumn = document.createElement("section");
-        firstColumn.className = "comparison-panel-column";
-        const firstTitle = document.createElement("div");
-        firstTitle.className = "comparison-panel-column-title";
-        firstTitle.textContent = firstNode.name;
-        firstColumn.appendChild(firstTitle);
-
-        const secondColumn = document.createElement("section");
-        secondColumn.className = "comparison-panel-column";
-        const secondTitle = document.createElement("div");
-        secondTitle.className = "comparison-panel-column-title";
-        secondTitle.textContent = secondNode.name;
-        secondColumn.appendChild(secondTitle);
-
-        if (sharedAncestors.length) {
-          appendComparisonContributorRows(
-            firstColumn,
-            sharedAncestors,
-            "firstPercentage",
-          );
-          appendComparisonContributorRows(
-            secondColumn,
-            sharedAncestors,
-            "secondPercentage",
-          );
-        } else {
-          [firstColumn, secondColumn].forEach((column) => {
+        columns.style.setProperty("--comparison-count", selections.length);
+        const productSections = [];
+        selections.forEach((node, index) => {
+          const column = document.createElement("section");
+          column.className = "comparison-panel-column";
+          const title = document.createElement("div");
+          title.className = "comparison-panel-column-title";
+          title.textContent = node.name;
+          column.appendChild(title);
+          if (sharedAncestors.length) {
+            const rows = sharedAncestors.map(({ ancestor, percentages }) => ({
+              ancestor, firstDisplayedPercentage: Math.round(percentages[index]),
+            }));
+            appendComparisonContributorRows(column, rows, "firstPercentage");
+          } else {
             const empty = document.createElement("div");
             empty.className = "comparison-panel-empty";
             empty.textContent = "No shared ancestors at 20% or above.";
             column.appendChild(empty);
-          });
-        }
-
-        const firstProductsSection = createComparisonProductsSection(firstNode);
-        const secondProductsSection = createComparisonProductsSection(secondNode);
-        if (firstProductsSection) firstColumn.appendChild(firstProductsSection);
-        if (secondProductsSection) secondColumn.appendChild(secondProductsSection);
-
-        columns.append(firstColumn, secondColumn);
-        body.appendChild(columns);
+          }
+          const productsSection = createComparisonProductsSection(node);
+          if (productsSection) {
+            column.appendChild(productsSection);
+            productSections.push(productsSection);
+          }
+          columns.appendChild(column);
+        });
+        columnsViewport.appendChild(columns);
+        body.appendChild(columnsViewport);
+        const addButton = document.createElement("button");
+        addButton.type = "button";
+        addButton.className = "comparison-add-strain";
+        addButton.textContent = "+ Add another strain to compare";
+        addButton.addEventListener("click", () => {
+          const opener = document.getElementById("btn2");
+          showPopup(document.getElementById("popup2"), opener);
+          updateComparisonSelectionMessage(true);
+        });
+        body.appendChild(addButton);
 
         const actions = document.createElement("div");
         actions.className = "info-panel-actions";
@@ -6995,7 +7062,7 @@
         });
         actions.append(document.createElement("br"), downloadComparisonLink);
 
-        if (firstProductsSection || secondProductsSection) {
+        if (productSections.length) {
           const productsToggle = document.createElement("a");
           productsToggle.href = "#";
           productsToggle.textContent = "Show NZ Medical Cannabis Products";
@@ -7003,11 +7070,9 @@
           productsToggle.addEventListener("click", (event) => {
             event.preventDefault();
             const willOpen = Boolean(
-              firstProductsSection?.hidden ?? secondProductsSection?.hidden,
+              productSections[0].hidden,
             );
-            [firstProductsSection, secondProductsSection]
-              .filter(Boolean)
-              .forEach((section) => {
+            productSections.forEach((section) => {
                 section.hidden = !willOpen;
               });
             productsToggle.textContent = willOpen
@@ -8276,7 +8341,7 @@
         });
       }
 
-      function updateComparisonSelectionMessage() {
+      function updateComparisonSelectionMessage(adding = false) {
         const message = document.getElementById(
           "comparisonSelectionMessage",
         );
@@ -8284,21 +8349,23 @@
 
         const selectionCount = chartState.comparisonSelections.length;
         const shouldShow =
-          pageState.selectionMode === "compare" && selectionCount < 2;
+          pageState.selectionMode === "compare" && (selectionCount < 2 || adding);
 
         message.hidden = !shouldShow;
         message.textContent = shouldShow
-          ? selectionCount === 0
-            ? "Select or search for first comparison strain"
-            : "Select or search for second comparison strain"
+          ? adding && selectionCount >= 2
+            ? "Select or search for another comparison strain"
+            : selectionCount === 0
+              ? "Select or search for first comparison strain"
+              : "Select or search for second comparison strain"
           : "";
       }
 
       function getSearchPrompt() {
         if (pageState.selectionMode === "single") return "go to strain";
-        return chartState.comparisonSelections.length === 1
-          ? "choose second strain"
-          : "choose first strain";
+        const count = chartState.comparisonSelections.length;
+        return count === 0 ? "choose first strain"
+          : count === 1 ? "choose second strain" : "add another strain";
       }
 
       function startSearchPlaceholderBlink() {
@@ -8366,11 +8433,7 @@
         }
 
         if (chartState.comparison) {
-          applyComparisonPresentation(
-            chartState.comparison.firstNode,
-            chartState.comparison.secondNode,
-            chartState.comparison,
-          );
+          applyComparisonPresentation(chartState.comparison);
           return;
         }
 
@@ -8480,7 +8543,7 @@
           .filter(
             (node) =>
               !node.name.toLowerCase().includes("unknown") &&
-              node.id !== chartState.comparisonSelections[0]?.id &&
+              !chartState.comparisonSelections.some((selected) => selected.id === node.id) &&
               (node.name.toLowerCase().includes(normalisedSearch) ||
                 node.product?.toLowerCase().includes(normalisedSearch) ||
                 node.alsoKnownAs?.toLowerCase().includes(normalisedSearch)),
@@ -8540,12 +8603,44 @@
       function renderStrainDropdown(matches, searchText) {
         const dropdown = document.getElementById("strainDropdown");
         dropdown.replaceChildren();
+        dropdown.classList.toggle("has-comparison-selections",
+          pageState.selectionMode === "compare" && chartState.comparisonSelections.length > 0);
         searchState.matches = matches;
         searchState.activeIndex = -1;
         document.getElementById("searchResultsStatus").textContent = matches.length
           ? `${matches.length} strain${matches.length === 1 ? "" : "s"} found.`
           : "No matching strains found.";
 
+        if (pageState.selectionMode === "compare" && chartState.comparisonSelections.length) {
+          const heading = document.createElement("div");
+          heading.className = "comparison-selected-heading";
+          heading.textContent = `Selected for comparison (${chartState.comparisonSelections.length})`;
+          dropdown.appendChild(heading);
+          chartState.comparisonSelections.forEach((selected) => {
+            const row = document.createElement("div");
+            row.className = "comparison-selected-row";
+            const label = document.createElement("span");
+            label.textContent = selected.name;
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "comparison-remove-strain";
+            remove.textContent = "×";
+            remove.setAttribute("aria-label", `Remove ${selected.name} from comparison`);
+            remove.addEventListener("click", () => {
+              removeComparisonSelection(selected.id);
+              renderStrainDropdown(getMatchingStrains(searchText), searchText);
+              document.getElementById("strainSearch").focus();
+            });
+            row.append(label, remove);
+            dropdown.appendChild(row);
+          });
+          if (matches.length) {
+            const resultsHeading = document.createElement("div");
+            resultsHeading.className = "comparison-selected-heading comparison-results-heading";
+            resultsHeading.textContent = "Search results";
+            dropdown.appendChild(resultsHeading);
+          }
+        }
         matches.forEach((strain, index) => {
           const item = document.createElement("div");
           item.id = `strain-option-${index}`;
@@ -8586,7 +8681,8 @@
           dropdown.appendChild(item);
         });
 
-        setSearchExpanded(matches.length > 0);
+        setSearchExpanded(matches.length > 0 ||
+          (pageState.selectionMode === "compare" && chartState.comparisonSelections.length > 0));
         if (matches.length) updateActiveSearchOption(0);
       }
 
@@ -8617,7 +8713,9 @@
         if (searchText) stopSearchPlaceholderBlink();
 
         if (!searchText) {
-          clearSearchResults();
+          if (pageState.selectionMode === "compare") {
+            renderStrainDropdown([], "");
+          } else clearSearchResults();
           return;
         }
 
@@ -8659,7 +8757,12 @@
         const dropdown = document.getElementById("strainDropdown");
 
         stopSearchPlaceholderBlink();
-        searchInput.addEventListener("focus", updateStrainDropdownPosition);
+        searchInput.addEventListener("focus", () => {
+          updateStrainDropdownPosition();
+          if (pageState.selectionMode === "compare") {
+            renderStrainDropdown([], searchInput.value);
+          }
+        });
         searchInput.addEventListener("input", handleStrainSearchInput);
         searchInput.addEventListener("keydown", handleStrainSearchKeydown);
 
@@ -8783,6 +8886,9 @@
           if (popup === searchPopup) {
             startSearchPlaceholderBlink();
             document.getElementById("strainSearch").focus();
+            if (pageState.selectionMode === "compare") {
+              renderStrainDropdown([], "");
+            }
           } else {
             popup.focus();
           }
@@ -8793,6 +8899,7 @@
         const searchPopup = document.getElementById("popup2");
         popup.style.display = "none";
         if (popup === searchPopup) {
+          updateComparisonSelectionMessage();
           resetSearchInput();
         } else {
           clearSearchResults();
