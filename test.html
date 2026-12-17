@@ -76,7 +76,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.009";
+      const WEEDTREE_VERSION = "5.2.010";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -4862,9 +4862,7 @@
         updateComparisonSelectionMessage();
         if (pageState.chartScope === "focused") renderChartCanvas();
         applyComparisonPresentation(comparison);
-        // The existing two-strain URL format is retained until URL sharing
-        // for multi-strain comparisons is discussed separately.
-        updateUrlForComparison(selections[0], selections[1]);
+        updateUrlForComparison(selections);
       }
 
       function combineContributions(
@@ -7039,10 +7037,16 @@
           !selections.some((node) => node.id === id) &&
           depths.every((map) => map.has(id)),
         );
-        if (!shared.length) return [];
+        // Foundational origins alone do not establish a useful group
+        // relationship. Retain other existing group relationship behaviour.
+        const meaningfulShared = shared.filter(([id]) => {
+          const ancestor = chartState.indexes.nodesById.get(id);
+          return ancestor && getSpecialType(ancestor) !== "origin";
+        });
+        if (!meaningfulShared.length) return [];
         // The closest common ancestry makes the group relationship useful
         // without flooding the panel with very distant root ancestors.
-        const nearest = shared.map(([id]) => ({
+        const nearest = meaningfulShared.map(([id]) => ({
           id,
           sum: depths.reduce((total, map) => total + map.get(id), 0),
         })).sort((a, b) => a.sum - b.sum);
@@ -7097,8 +7101,6 @@
           removeButton.addEventListener("click", () => removeComparisonSelection(node.id));
           title.append(titleLabel, removeButton);
           column.appendChild(title);
-          const productsSection = createComparisonProductsSection(node);
-          if (productsSection) column.appendChild(productsSection);
           if (contributorsByStrain[index].length) {
             const rows = contributorsByStrain[index].map(({ ancestor, displayedPercentage }) => ({
               ancestor, firstDisplayedPercentage: displayedPercentage,
@@ -7110,6 +7112,8 @@
             empty.textContent = "No shared ancestors at 20% or above.";
             column.appendChild(empty);
           }
+          const productsSection = createComparisonProductsSection(node);
+          if (productsSection) column.appendChild(productsSection);
           columns.appendChild(column);
         });
         columnsViewport.appendChild(columns);
@@ -8204,6 +8208,7 @@
         "mode",
         "compare",
         "with",
+        "add", // Additional compare strains, repeated once per selection.
       ]);
 
       function encodeStrainUrlValue(strainName) {
@@ -8227,24 +8232,15 @@
         return url;
       }
 
-      function createComparisonUrl(
-        firstStrainName,
-        secondStrainName,
-        chartScope = "full",
-      ) {
+      function createComparisonUrl(selections, chartScope = "full") {
         const url = getSelectionUrlBase();
-        url.searchParams.set(
-          "compare",
-          encodeStrainUrlValue(firstStrainName),
+        url.searchParams.set("compare", encodeStrainUrlValue(selections[0].name));
+        url.searchParams.set("with", encodeStrainUrlValue(selections[1].name));
+        // Preserve existing two-strain URLs; repeat add for further strains.
+        selections.slice(2).forEach((node) =>
+          url.searchParams.append("add", encodeStrainUrlValue(node.name)),
         );
-        url.searchParams.set(
-          "with",
-          encodeStrainUrlValue(secondStrainName),
-        );
-        url.searchParams.set(
-          "mode",
-          chartScope === "focused" ? "focused" : "full",
-        );
+        url.searchParams.set("mode", chartScope === "focused" ? "focused" : "full");
         return url;
       }
 
@@ -8268,14 +8264,11 @@
         );
       }
 
-      function updateUrlForComparison(firstNode, secondNode) {
+      function updateUrlForComparison(selections) {
+        if (selections.length < 2) return;
         replaceBrowserUrl(
-          createComparisonUrl(
-            firstNode.name,
-            secondNode.name,
-            pageState.chartScope,
-          ),
-          `${firstNode.name} vs ${secondNode.name} | WeedTree`,
+          createComparisonUrl(selections, pageState.chartScope),
+          `${selections.map((node) => node.name).join(" vs ")} | WeedTree`,
         );
       }
 
@@ -8283,12 +8276,14 @@
         const parameters = new URLSearchParams(window.location.search);
         const comparisonName = parameters.get("compare");
         const comparisonWithName = parameters.get("with");
+        const additionalNames = parameters.getAll("add");
 
         if (comparisonName && comparisonWithName) {
           return {
             type: "comparison",
             firstName: normaliseStrainName(comparisonName),
             secondName: normaliseStrainName(comparisonWithName),
+            additionalNames: additionalNames.map(normaliseStrainName),
             mode:
               parameters.get("mode") === "focused"
                 ? "focused"
@@ -8363,7 +8358,16 @@
                 (shouldAutoFocusSelectedStrain() ? "focused" : "full");
               syncSelectionModeButtons();
               syncChartScopeButtons();
-              compareNodes(firstNode, secondNode);
+              const selections = [firstNode, secondNode];
+              const selectedIds = new Set(selections.map((node) => node.id));
+              for (const name of requestedLocation.additionalNames) {
+                const node = findNodeByNormalisedName(name);
+                if (node && !selectedIds.has(node.id)) {
+                  selections.push(node);
+                  selectedIds.add(node.id);
+                }
+              }
+              compareNodes(selections);
               return;
             }
           }
@@ -8522,10 +8526,7 @@
         if (chartState.focusedNode && !chartState.comparison) {
           updateUrlForSelectedStrain(chartState.focusedNode);
         } else if (chartState.comparison) {
-          updateUrlForComparison(
-            chartState.comparison.firstNode,
-            chartState.comparison.secondNode,
-          );
+          updateUrlForComparison(chartState.comparisonSelections);
         }
       }
 
@@ -9239,10 +9240,7 @@
           if (chartState.focusedNode && !chartState.comparison) {
             updateUrlForSelectedStrain(chartState.focusedNode);
           } else if (chartState.comparison) {
-            updateUrlForComparison(
-              chartState.comparison.firstNode,
-              chartState.comparison.secondNode,
-            );
+            updateUrlForComparison(chartState.comparisonSelections);
           }
         }
 
