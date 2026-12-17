@@ -403,8 +403,6 @@
         border-radius:6px; background:white; color:#333; font:inherit; font-size:.9rem;
       }
       #myStrainsSearch { flex:2 1 210px; }
-      #myStrainsBrand { flex:1 1 165px; }
-      #myStrainsDominance { flex:1 1 165px; }
       #myStrainsSort { flex:0 1 155px; }
       .my-strains-actions [hidden] { display:none !important; }
       .my-strains-medical { white-space:nowrap; border:1px solid #999; border-radius:18px; padding:7px 13px; background:white; color:#434343; cursor:pointer; font:inherit; font-size:.86rem; }
@@ -433,7 +431,9 @@
       .my-strains-item { display:flex; align-items:center; gap:8px; min-width:0; padding:6px 2px; border-bottom:1px solid #eee; }
       .my-strains-item-label { flex:1; min-width:0; font-size:.86rem; overflow-wrap:anywhere; }
       .my-strains-item-product { font-size:.75rem; color:#777; margin-top:2px; }
-      .my-strains-rating { display:flex; flex-shrink:0; gap:3px; }
+      .my-strains-rating { display:flex; flex-shrink:0; gap:3px; align-items:center; }
+      .my-strains-dominance-marker { width:29px; height:29px; flex:0 0 29px; display:block; }
+      .my-strains-dominance-marker text { fill:#000; font:700 9.5px "Roboto", Arial, sans-serif; text-anchor:middle; dominant-baseline:central; }
       .my-strains-rating button { display:grid; place-items:center; width:29px; height:29px; border:0; border-radius:0; background:none; color:#666; cursor:pointer; padding:1px; }
       .my-strains-rating button svg { width:28px; height:28px; display:block; overflow:visible; color:#555; }
       .my-strains-rating button .face-outer, .my-strains-rating button .face-feature { fill:#454545; }
@@ -1852,13 +1852,6 @@
         <input id="myStrainsSearch" type="search" placeholder="Search strains or products" aria-label="Search strains or products" autocomplete="off" />
         <button id="myStrainsSelectedOnly" class="my-strains-medical" type="button" aria-pressed="false">My selections only</button>
         <button id="myStrainsMedical" class="my-strains-medical" type="button" aria-pressed="false">NZ Medical</button>
-        <select id="myStrainsBrand" aria-label="Filter by product provider" hidden><option value="">All providers</option></select>
-        <select id="myStrainsDominance" aria-label="Filter by calculated dominance" hidden>
-          <option value="">All dominance</option>
-          <option value="sativa">Sativa dominant</option>
-          <option value="indica">Indica dominant</option>
-          <option value="balanced">Balanced</option>
-        </select>
       </div>
       <div class="my-strains-workspace">
         <div class="my-strains-library-pane">
@@ -9750,19 +9743,13 @@
       }
 
       function syncMyStrainsMedicalControls() {
+        // Brand sorting applies to either NZ Medical or saved selections.
         const medical = document.getElementById("myStrainsMedical").getAttribute("aria-pressed") === "true";
-        const provider = document.getElementById("myStrainsBrand");
-        const dominanceFilter = document.getElementById("myStrainsDominance");
+        const selectedOnly = document.getElementById("myStrainsSelectedOnly").getAttribute("aria-pressed") === "true";
         const brandSort = document.querySelector('#myStrainsSort option[value="brand"]');
         const sort = document.getElementById("myStrainsSort");
-        provider.hidden = !medical;
-        dominanceFilter.hidden = !medical;
-        brandSort.hidden = !medical;
-        if (!medical) {
-          provider.value = "";
-          dominanceFilter.value = "";
-          if (sort.value === "brand") sort.value = "abc";
-        }
+        brandSort.hidden = !(medical || selectedOnly);
+        if (brandSort.hidden && sort.value === "brand") sort.value = "abc";
       }
 
       function renderMyStrainsLibrary() {
@@ -9771,21 +9758,16 @@
         const search = document.getElementById("myStrainsSearch").value.trim().toLowerCase();
         const nzOnly = document.getElementById("myStrainsMedical").getAttribute("aria-pressed") === "true";
         const selectedOnly = document.getElementById("myStrainsSelectedOnly").getAttribute("aria-pressed") === "true";
-        const provider = nzOnly ? document.getElementById("myStrainsBrand").value : "";
-        const dominance = nzOnly ? document.getElementById("myStrainsDominance").value : "";
         const selectedSort = document.getElementById("myStrainsSort").value;
-        const sortMode = selectedSort === "brand" && !nzOnly ? "abc" : selectedSort;
+        const sortMode = selectedSort === "brand" && !(nzOnly || selectedOnly) ? "abc" : selectedSort;
         // A variant's base is a lineage reference, not a second library choice.
         const libraryNodes = chartState.nodes.filter((node) => !isMyStrainsVariantOnlyBase(node));
         const matches = libraryNodes.filter((node) => {
           // Saved Meh ratings stay intact, but are hidden from this iteration.
           if (selectedOnly && !["Good", "Bad"].includes(myStrainsRatings.get(node.name))) return false;
           const products = getMyStrainsProducts(node);
-          const providers = getMyStrainsProviderNames(node);
           const row = chartState.strainData.find((item) => item.Strain === node.name);
           if (nzOnly && !(node.special?.trim().toLowerCase() === "nz medical" && products.length)) return false;
-          if (provider && !providers.includes(provider)) return false;
-          if (dominance && getMyStrainsDominanceCategory(node) !== dominance) return false;
           return !search || node.name.toLowerCase().includes(search) ||
             node.alsoKnownAs?.toLowerCase().includes(search) ||
             products.some((product) => product.toLowerCase().includes(search)) ||
@@ -9836,6 +9818,26 @@
             detail.textContent = products.join("; "); label.appendChild(detail);
           }
           const buttons = document.createElement("div"); buttons.className="my-strains-rating";
+          if (sortMode === "dominance") {
+            // Reuse the lineage chart's existing dominance marker data and
+            // its visibility rule, rather than inventing a second percentage.
+            const marker = getDominanceDistanceMarkerData(node);
+            if (marker) {
+              const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+              icon.setAttribute("class", "my-strains-dominance-marker");
+              icon.setAttribute("viewBox", "-15 -15 30 30");
+              icon.setAttribute("role", "img");
+              icon.setAttribute("aria-label", `Lineage dominance ${marker.side} ${marker.label}`);
+              const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+              circle.setAttribute("r", "12.5");
+              circle.setAttribute("fill", marker.colour);
+              const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+              text.setAttribute("x", "0"); text.setAttribute("y", ".5");
+              text.textContent = marker.label;
+              icon.append(circle, text);
+              buttons.appendChild(icon);
+            }
+          }
           for (const rating of ["Good", "Bad"]) {
             const button = document.createElement("button");
             button.type = "button"; button.dataset.rating = rating;
@@ -9995,17 +9997,10 @@
 
       function setupMyStrainsWorkspace() {
         loadMyStrainsRatings();
-        const providerSelect = document.getElementById("myStrainsBrand");
-        const names = [...new Set(chartState.strainData.filter((row) => row.Brand && row.Product)
-          .flatMap((row) => row.Brand.split(";").map((name) => name.trim()).filter(Boolean)))];
-        names.sort((a,b) => a.localeCompare(b));
-        for (const name of names) {
-          const option = document.createElement("option"); option.value=name; option.textContent=name;
-          providerSelect.appendChild(option);
-        }
         const selectedOnlyButton = document.getElementById("myStrainsSelectedOnly");
         selectedOnlyButton.addEventListener("click", () => {
           selectedOnlyButton.setAttribute("aria-pressed", String(selectedOnlyButton.getAttribute("aria-pressed") !== "true"));
+          syncMyStrainsMedicalControls();
           renderMyStrainsLibrary();
         });
         const nzMedicalButton = document.getElementById("myStrainsMedical");
@@ -10014,7 +10009,7 @@
           syncMyStrainsMedicalControls();
           renderMyStrainsLibrary();
         });
-        for (const id of ["myStrainsSearch", "myStrainsBrand", "myStrainsDominance", "myStrainsSort"]) {
+        for (const id of ["myStrainsSearch", "myStrainsSort"]) {
           const control = document.getElementById(id);
           control.addEventListener(id === "myStrainsSearch" ? "input" : "change", renderMyStrainsLibrary);
         }
