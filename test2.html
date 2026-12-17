@@ -76,7 +76,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.014";
+      const WEEDTREE_VERSION = "5.2.015";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -381,28 +381,40 @@
       }
 
 
-      /* My Strains is intentionally isolated from the lineage-chart panels. */
+      /* My Strains: stable workspace size, independently scrolling library and graph. */
       #myStrainsPopup {
-        width: min(1080px, calc(100vw - 24px));
+        width: min(1320px, calc(100vw - 24px));
         max-width: calc(100vw - 24px);
-        max-height: min(88vh, calc(var(--visual-viewport-height, 100vh) - 24px));
+        height: min(88vh, calc(var(--visual-viewport-height, 100vh) - 24px));
+        max-height: calc(var(--visual-viewport-height, 100vh) - 24px);
         box-sizing: border-box;
         padding: 18px;
+        overflow: hidden;
         color: #434343;
         box-shadow: 0 15px 60px rgba(0, 0, 0, .25);
+        flex-direction: column;
       }
-      .my-strains-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; }
+      #myStrainsPopup[style*="display: block"] { display: flex !important; }
+      .my-strains-heading { display:flex; flex:0 0 auto; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; }
       .my-strains-heading h2 { margin:0; font-size:1.35rem; }
-      .my-strains-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+      .my-strains-actions { display:flex; flex:0 0 auto; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
       .my-strains-actions input, .my-strains-actions select {
         box-sizing:border-box; min-width:0; padding:8px 10px; border:1px solid #aaa;
-        border-radius:6px; background:white; color:#333; font:inherit; font-size: .9rem;
+        border-radius:6px; background:white; color:#333; font:inherit; font-size:.9rem;
       }
       #myStrainsSearch { flex:2 1 210px; }
       #myStrainsBrand { flex:1 1 165px; }
       #myStrainsDominance { flex:1 1 165px; }
-      .my-strains-medical { display:flex; align-items:center; gap:5px; font-size:.88rem; white-space:nowrap; }
-      .my-strains-totals { color:#666; font-size:.83rem; margin:4px 0 10px; }
+      .my-strains-medical { white-space:nowrap; border:1px solid #999; border-radius:18px; padding:7px 13px; background:white; color:#434343; cursor:pointer; font:inherit; font-size:.86rem; }
+      .my-strains-medical[aria-pressed="true"] { background:#434343; color:white; border-color:#434343; }
+      .my-strains-totals { flex:0 0 auto; color:#666; font-size:.83rem; margin:4px 0 10px; }
+      .my-strains-workspace { display:grid; grid-template-columns:minmax(280px, .95fr) minmax(340px, 1.05fr); gap:14px; flex:1 1 auto; min-height:0; }
+      .my-strains-library-pane, .my-strains-graph-pane { min-width:0; min-height:0; overflow:auto; }
+      .my-strains-library-pane { border:1px solid #ddd; border-radius:7px; padding:8px; }
+      .my-strains-graph-pane { border:1px solid #ddd; border-radius:7px; padding:10px 8px; }
+      .my-strains-graph-pane h3 { font-size:1rem; font-weight:600; margin:0 0 8px; }
+      .my-strains-graph-pane svg { width:100%; height:auto; display:block; }
+      .my-strains-graph-empty { padding:20px 8px; color:#777; font-size:.86rem; }
       .my-strains-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,285px),1fr)); gap:2px 14px; }
       .my-strains-item { display:flex; align-items:center; gap:8px; min-width:0; padding:6px 2px; border-bottom:1px solid #eee; }
       .my-strains-item-label { flex:1; min-width:0; font-size:.86rem; overflow-wrap:anywhere; }
@@ -413,11 +425,15 @@
       .my-strains-rating button[aria-pressed="true"] { border-color:#434343; color:#111; }
       .my-strains-rating button[data-rating="Good"][aria-pressed="true"] {background:#8cd82d;}
       .my-strains-rating button[data-rating="Meh"][aria-pressed="true"] {background:lightgray;}
-      .my-strains-rating button[data-rating="Bad"][aria-pressed="true"] {background:lightskyblue;}
+      .my-strains-rating button[data-rating="Bad"][aria-pressed="true"] {background:#e6a1aa;}
       .my-strains-empty { padding:16px 0; color:#777; }
+      @media (max-width:850px) {
+        .my-strains-workspace { grid-template-columns:1fr; grid-template-rows:minmax(160px, 1fr) minmax(200px, 1fr); }
+      }
       @media (max-width:600px) {
-        #myStrainsPopup { padding:12px; max-height:calc(var(--visual-viewport-height, 100vh) - 16px); }
+        #myStrainsPopup { padding:12px; height:calc(var(--visual-viewport-height, 100vh) - 16px); max-height:calc(var(--visual-viewport-height, 100vh) - 16px); }
         .my-strains-actions input, .my-strains-actions select { font-size:16px; }
+        .my-strains-workspace { grid-template-rows:minmax(130px, 1fr) minmax(175px, 1fr); }
       }
       .popup-overlay {
         position: fixed;
@@ -1815,7 +1831,7 @@
       </div>
       <div class="my-strains-actions">
         <input id="myStrainsSearch" type="search" placeholder="Search strains or products" aria-label="Search strains or products" autocomplete="off" />
-        <label class="my-strains-medical"><input id="myStrainsMedical" type="checkbox" /> NZ Medical</label>
+        <button id="myStrainsMedical" class="my-strains-medical" type="button" aria-pressed="false">NZ Medical</button>
         <select id="myStrainsBrand" aria-label="Filter by product provider"><option value="">All providers</option></select>
         <select id="myStrainsDominance" aria-label="Filter by calculated dominance">
           <option value="">All dominance</option>
@@ -1825,7 +1841,10 @@
         </select>
       </div>
       <div id="myStrainsTotals" class="my-strains-totals" aria-live="polite"></div>
-      <div id="myStrainsList" class="my-strains-list"></div>
+      <div class="my-strains-workspace">
+        <div class="my-strains-library-pane"><div id="myStrainsList" class="my-strains-list"></div></div>
+        <div class="my-strains-graph-pane"><h3>Preference ancestry</h3><div id="myStrainsGraph" aria-live="polite"></div></div>
+      </div>
     </section>
 
     <!-- Strain List Popup -->
@@ -9580,9 +9599,9 @@
       const MY_STRAINS_STORAGE_KEY = "weedtree.myStrains.ratings.v1";
       const myStrainsRatings = new Map();
       const MY_STRAINS_ICONS = Object.freeze({
-        Good: '<circle cx="12" cy="12" r="10"/><circle cx="8" cy="9" r="1"/><circle cx="16" cy="9" r="1"/><path d="M7 14c2 4 8 4 10 0"/>',
-        Meh: '<circle cx="12" cy="12" r="10"/><circle cx="8" cy="9" r="1"/><circle cx="16" cy="9" r="1"/><path d="M7 16h10"/>',
-        Bad: '<circle cx="12" cy="12" r="10"/><circle cx="8" cy="9" r="1"/><circle cx="16" cy="9" r="1"/><path d="M7 17c2-4 8-4 10 0"/>',
+        Good: '<circle cx="12" cy="12" r="10"/><circle cx="8" cy="9" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="9" r="1" fill="currentColor" stroke="none"/><path d="M7 14c2 4 8 4 10 0"/>',
+        Meh: '<circle cx="12" cy="12" r="10"/><circle cx="8" cy="9" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="9" r="1" fill="currentColor" stroke="none"/><path d="M7 16h10"/>',
+        Bad: '<circle cx="12" cy="12" r="10"/><circle cx="8" cy="9" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="9" r="1" fill="currentColor" stroke="none"/><path d="M7 17c2-4 8-4 10 0"/>',
       });
 
       function loadMyStrainsRatings() {
@@ -9607,6 +9626,7 @@
           console.warn("My Strains preferences could not be saved.", error);
         }
         renderMyStrainsLibrary();
+        renderMyStrainsGraph();
       }
 
       function getMyStrainsProducts(node) {
@@ -9634,6 +9654,14 @@
         return names;
       }
 
+      function isMyStrainsVariantOnlyBase(node) {
+        const variants = chartState.indexes.variantsByBaseName.get(node.name) || [];
+        // Preserve independently listed cultivars (including those with their
+        // own medical products). Avoid duplicate listings where the base is
+        // only the parent identity of a marketed variant.
+        return !node.product?.trim() && variants.some((variant) => Boolean(variant.product?.trim()));
+      }
+
       function getMyStrainsDominanceCategory(node) {
         // Use calculated ancestry proportions, not the spreadsheet's Dominance field.
         const indica = node.effectiveIndicaPercentage;
@@ -9648,10 +9676,12 @@
         if (!chartState.isPrepared) return;
         const list = document.getElementById("myStrainsList");
         const search = document.getElementById("myStrainsSearch").value.trim().toLowerCase();
-        const nzOnly = document.getElementById("myStrainsMedical").checked;
+        const nzOnly = document.getElementById("myStrainsMedical").getAttribute("aria-pressed") === "true";
         const provider = document.getElementById("myStrainsBrand").value;
         const dominance = document.getElementById("myStrainsDominance").value;
-        const matches = chartState.nodes.filter((node) => {
+        // A variant's base is a lineage reference, not a second library choice.
+        const libraryNodes = chartState.nodes.filter((node) => !isMyStrainsVariantOnlyBase(node));
+        const matches = libraryNodes.filter((node) => {
           const products = getMyStrainsProducts(node);
           const providers = getMyStrainsProviderNames(node);
           const row = chartState.strainData.find((item) => item.Strain === node.name);
@@ -9669,12 +9699,12 @@
         }).sort((a, b) => a.name.localeCompare(b.name));
 
         const counts = {Good:0, Meh:0, Bad:0};
-        chartState.nodes.forEach((node) => {
+        libraryNodes.forEach((node) => {
           const rating = myStrainsRatings.get(node.name);
           if (rating) counts[rating]++;
         });
         document.getElementById("myStrainsTotals").textContent =
-          `${matches.length} strains shown · Good ${counts.Good} · Meh ${counts.Meh} · Bad ${counts.Bad}`;
+          `${libraryNodes.length} strains in library, ${matches.length} shown · Good ${counts.Good} · Meh ${counts.Meh} · Bad ${counts.Bad}`;
         const fragment = document.createDocumentFragment();
         matches.forEach((node) => {
           const row = document.createElement("div"); row.className = "my-strains-item";
@@ -9706,6 +9736,121 @@
         list.replaceChildren(fragment);
       }
 
+      // Preference graph uses the existing ancestor-contribution algorithm. Library
+      // search filters intentionally do not filter the graph in this iteration.
+      function renderMyStrainsGraph() {
+        const host = document.getElementById("myStrainsGraph");
+        if (!host || !chartState.isPrepared) return;
+        const groups = {Good: [], Meh: [], Bad: []};
+        // Variant bases are lineage anchors, not independent classification choices.
+        for (const node of chartState.nodes) {
+          if (isMyStrainsVariantOnlyBase(node)) continue;
+          const rating = myStrainsRatings.get(node.name);
+          if (groups[rating]) groups[rating].push(node);
+        }
+        if (!Object.values(groups).some((group) => group.length)) {
+          host.replaceChildren(Object.assign(document.createElement("div"), {
+            className: "my-strains-graph-empty",
+            textContent: "Classify strains as Good, Meh, or Bad to display their ancestry."
+          }));
+          return;
+        }
+        const rowsByAncestor = new Map();
+        for (const [group, nodes] of Object.entries(groups)) {
+          for (const node of nodes) {
+            const contributions = calculateAncestorContributions(node, chartState.nodes, chartState.indexes);
+            for (const [id, value] of contributions) {
+              if (value <= 0) continue;
+              if (!rowsByAncestor.has(id)) rowsByAncestor.set(id, {node: chartState.indexes.nodesById.get(id), Good:[], Meh:[], Bad:[]});
+              rowsByAncestor.get(id)[group].push(value / nodes.length);
+            }
+          }
+        }
+        const minimumPill = 2;
+        const entries = [...rowsByAncestor.values()].map((row) => {
+          const filtered = {node: row.node};
+          for (const group of ["Good", "Meh", "Bad"]) filtered[group] = row[group].filter((v) => v >= minimumPill).sort((a,b) => b-a);
+          // Filtering hides tiny pills; it does not change the underlying
+          // Good/Bad average difference represented by the star.
+          filtered.good = row.Good.reduce((a,b)=>a+b,0);
+          filtered.bad = row.Bad.reduce((a,b)=>a+b,0);
+          filtered.meh = row.Meh.reduce((a,b)=>a+b,0);
+          filtered.delta = filtered.good-filtered.bad;
+          return filtered;
+        }).filter((row) => row.node && row.Good.length+row.Meh.length+row.Bad.length >= 2);
+        entries.sort((a,b) => Math.abs(b.delta)-Math.abs(a.delta) || a.node.name.localeCompare(b.node.name));
+        const normal = entries.filter((row) => getSpecialType(row.node) !== "origin");
+        const origins = entries.filter((row) => getSpecialType(row.node) === "origin");
+        if (!entries.length) {
+          host.replaceChildren(Object.assign(document.createElement("div"), {
+            className: "my-strains-graph-empty", textContent: "No ancestors meet the 2% contribution and two-contributor limits."
+          }));
+          return;
+        }
+        const ns = "http://www.w3.org/2000/svg";
+        function svgElement(tag, attributes={}, textValue) {
+          const element = document.createElementNS(ns, tag);
+          Object.entries(attributes).forEach(([name,value])=>element.setAttribute(name,String(value)));
+          if (textValue !== undefined) element.textContent = textValue;
+          return element;
+        }
+        const width=920, labelWidth=245, centre=580, lineHeight=27;
+        const maxGood=Math.max(0,...entries.map((r)=>r.good));
+        const maxBad=Math.max(0,...entries.map((r)=>r.bad));
+        const chartScale=Math.min(7.2, 318/Math.max(1,maxGood), 318/Math.max(1,maxBad));
+        const rowCount=normal.length+origins.length+(origins.length&&normal.length?2:0);
+        const height=48+rowCount*lineHeight;
+        const svg=svgElement("svg",{viewBox:`0 0 ${width} ${height}`,role:"img","aria-label":"Good, Meh and Bad ancestral contribution comparison"});
+        svg.appendChild(svgElement("line",{x1:centre,y1:8,x2:centre,y2:height-12,stroke:"#888","stroke-width":.9}));
+        let y=25;
+        const starPoints=[];
+        for (let i=0;i<10;i++) {
+          const angle=-Math.PI/2+i*Math.PI/5, radius=i%2===0?11:4.8;
+          starPoints.push(`${Math.cos(angle)*radius},${Math.sin(angle)*radius}`);
+        }
+        function drawRow(row) {
+          svg.appendChild(svgElement("text",{x:labelWidth-12,y:y+4,"font-size":12,"text-anchor":"end",fill:"#434343","font-family":"Poppins, Arial, sans-serif"},row.node.name));
+          function drawPills(values,direction,palette) {
+            let cumulative=0;
+            for (let i=0;i<values.length;i++) {
+              const size=values[i]*chartScale;
+              const x=direction<0?centre-cumulative-size:centre+cumulative;
+              const t=values.length<=1?0:i/(values.length-1);
+              const fill = d3.interpolateRgb(palette[0],palette[1])(t);
+              const rect=svgElement("rect",{x:x+1,y:y-8,width:Math.max(.1,size-2),height:17,rx:3,fill});
+              rect.appendChild(svgElement("title",{},`${values[i].toFixed(2)}% of group average`));
+              svg.appendChild(rect);
+              cumulative+=size;
+            }
+          }
+          drawPills(row.Good,-1,["#d3f19e","#65b800"]);
+          drawPills(row.Bad,1,["#f5cbd1","#d65e77"]);
+          // Experimental Meh group: a narrow centred grey strip below the
+          // primary comparison, ordered lightest at the centre to both sides.
+          const mehValues=row.Meh;
+          let left=0,right=0;
+          mehValues.forEach((amount,i)=>{
+            const half=amount*chartScale/2;
+            const fill=d3.interpolateRgb("#ebebeb","#858585")(mehValues.length<=1?0:i/(mehValues.length-1));
+            svg.appendChild(svgElement("rect",{x:centre-left-half,y:y+10,width:Math.max(0,half-1),height:4,rx:1,fill}));
+            svg.appendChild(svgElement("rect",{x:centre+right+1,y:y+10,width:Math.max(0,half-1),height:4,rx:1,fill}));
+            left+=half;right+=half;
+          });
+          const starX=centre-row.delta*chartScale;
+          const star=svgElement("polygon",{points:starPoints.join(" "),transform:`translate(${starX} ${y})`,fill:getNodeLineageColour(row.node),stroke:"#666","stroke-width":1.3,"stroke-linejoin":"round"});
+          svg.appendChild(star);
+          y+=lineHeight;
+        }
+        for (const row of normal) drawRow(row);
+        if (origins.length) {
+          if (normal.length) y+=lineHeight;
+          svg.appendChild(svgElement("text",{x:labelWidth-12,y:y,"font-size":12,"font-weight":600,"text-anchor":"end",fill:"#777"},"Origins"));
+          y+=lineHeight;
+          for (const row of origins) drawRow(row);
+        }
+        host.replaceChildren(svg);
+      }
+
       function setupMyStrainsWorkspace() {
         loadMyStrainsRatings();
         const providerSelect = document.getElementById("myStrainsBrand");
@@ -9716,12 +9861,18 @@
           const option = document.createElement("option"); option.value=name; option.textContent=name;
           providerSelect.appendChild(option);
         }
-        for (const id of ["myStrainsSearch", "myStrainsMedical", "myStrainsBrand", "myStrainsDominance"]) {
+        const nzMedicalButton = document.getElementById("myStrainsMedical");
+        nzMedicalButton.addEventListener("click", () => {
+          nzMedicalButton.setAttribute("aria-pressed", String(nzMedicalButton.getAttribute("aria-pressed") !== "true"));
+          renderMyStrainsLibrary();
+        });
+        for (const id of ["myStrainsSearch", "myStrainsBrand", "myStrainsDominance"]) {
           const control = document.getElementById(id);
           control.addEventListener(id === "myStrainsSearch" ? "input" : "change", renderMyStrainsLibrary);
         }
         document.getElementById("myStrainsClose").addEventListener("click", closeMyStrainsWorkspace);
         renderMyStrainsLibrary();
+        renderMyStrainsGraph();
       }
 
       function setupPageControls() {
