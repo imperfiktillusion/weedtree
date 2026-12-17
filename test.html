@@ -76,7 +76,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.010";
+      const WEEDTREE_VERSION = "5.2.011";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -859,26 +859,37 @@
       }
       .is-condensed { font-family: "Roboto Condensed", Arial, sans-serif; }
 
-      .node.clicked:not(.compare-selected) .node-background { stroke: var(--chart-selected); stroke-width: 8px; }
-      /* In comparison, preserve a product's black border and draw its pink
-         outline outside it. The selected red outline is outermost. */
+      .node.clicked:not(.compare-selected) .node-background {
+        stroke: var(--chart-selected); stroke-width: 8px;
+      }
+      /* Base chart convention: pink marks shared ancestry, black marks
+         products. Comparison selection red matches the instruction text. */
       .node .compare-outline { fill: none; pointer-events: none; display: none; }
-      .node.compare-shared .compare-outline-shared,
-      .node.compare-selected.has-product .compare-outline-shared {
+      .node.compare-shared:not(.compare-selected):not(.has-product) .node-background {
+        stroke: var(--chart-hover-highlight); stroke-width: 3px;
+      }
+      .node.compare-selected:not(.has-product) .node-background {
+        stroke: #d00000; stroke-width: 4px;
+      }
+      /* Keep the original black border on products and place pink outside it.
+         When selected, put the red selection outline outside the pink. */
+      .node.has-product .node-background { stroke: var(--chart-product-stroke); }
+      .node.compare-shared.has-product .compare-outline-shared,
+      .node.compare-selected.has-product .compare-outline-shared,
+      .node.compare-shared.compare-selected .compare-outline-shared {
         display: block;
         stroke: var(--chart-hover-highlight);
         stroke-width: 3px;
       }
-      .node.compare-selected .compare-outline-selected {
+      .node.compare-selected.has-product .compare-outline-selected,
+      .node.compare-shared.compare-selected .compare-outline-selected {
         display: block;
         stroke: #d00000;
         stroke-width: 4px;
       }
-      .node.highlighted:not(.has-product) .node-background {
-        stroke: var(--chart-hover-highlight);
-        stroke-width: 3px;
+      .node.highlighted:not(.has-product):not(.compare-selected) .node-background {
+        stroke: var(--chart-hover-highlight); stroke-width: 3px;
       }
-      .node.has-product:not(.clicked) .node-background { stroke: var(--chart-product-stroke); }
       .node.highlighted-search .highlight-arrow { fill: var(--chart-search-highlight); }
       .link.highlighted {
         stroke: var(--chart-hover-highlight) !important;
@@ -1303,11 +1314,11 @@
       #comparisonPanel .info-panel-body { overflow-x: hidden; }
       .comparison-panel-columns {
         display: grid;
-        grid-template-columns: repeat(var(--comparison-count, 2), minmax(0, 1fr));
+        grid-template-columns: var(--comparison-column-widths, repeat(var(--comparison-count, 2), minmax(0, 1fr)));
         gap: calc(12px * var(--info-panel-scale));
         width: 100%;
-        /* Only scroll when even reasonably compressed columns cannot fit. */
-        min-width: calc(var(--comparison-count, 2) * 130px * var(--info-panel-scale) + (var(--comparison-count, 2) - 1) * 12px * var(--info-panel-scale));
+        /* Only scroll once full available viewport width is exhausted. */
+        min-width: var(--comparison-required-width, 0px);
       }
       .comparison-add-strain {
         display: block;
@@ -1339,8 +1350,10 @@
         font-size: calc(16px * var(--info-panel-scale));
         font-weight: 400;
         line-height: 1.2;
-        overflow-wrap: anywhere;
+        white-space: nowrap;
+        overflow-wrap: normal;
       }
+      .comparison-panel-column-title > span { white-space: nowrap; }
 
       .comparison-column-remove {
         flex: 0 0 auto;
@@ -1441,7 +1454,7 @@
 
       @media (max-width: 600px) and (orientation: portrait) {
         body.panel-bottom-sheet .comparison-panel-columns {
-          grid-template-columns: repeat(var(--comparison-count, 2), minmax(0, 1fr));
+          grid-template-columns: var(--comparison-column-widths, repeat(var(--comparison-count, 2), minmax(0, 1fr)));
           gap: calc(16px * var(--info-panel-scale));
         }
 
@@ -4761,7 +4774,9 @@
           occurrenceCount.set(id, (occurrenceCount.get(id) || 0) + 1),
         ));
         const sharedLineage = new Set(
-          [...occurrenceCount].filter(([, count]) => count >= 2).map(([id]) => id),
+          [...occurrenceCount]
+            .filter(([, count]) => count === selections.length)
+            .map(([id]) => id),
         );
         const highlightedNodes = new Set([
           ...sharedLineage, ...selections.map((node) => node.id),
@@ -4788,9 +4803,11 @@
         // Keep the selected strains themselves fully visible.
         // Shared links below are determined by actual traversal across selections.
         for (const [key, count] of linkOccurrenceCount) {
-          if (count >= 2) highlightedLinks.add(key);
-          // Pink represents a link traversed by EVERY selected strain.
-          if (count === selections.length) fullySharedLinks.add(key);
+          // A shared link must be traversed by EVERY selected lineage.
+          if (count === selections.length) {
+            highlightedLinks.add(key);
+            fullySharedLinks.add(key);
+          }
         }
 
         return {
@@ -7002,61 +7019,26 @@
       }
 
       function getMultiComparisonContributorRows(selections) {
-        // Preserve the established two-strain 20% rule for every pair.
-        // Each column contains only ancestors that meet that rule for that
-        // selected strain, never placeholder zeroes from other columns.
-        const perStrain = selections.map(() => new Map());
-        for (let first = 0; first < selections.length; first++) {
-          for (let second = first + 1; second < selections.length; second++) {
-            getSharedAncestorContributions(selections[first], selections[second])
-              .forEach((row) => {
-                perStrain[first].set(row.ancestor.id, {
-                  ancestor: row.ancestor,
-                  displayedPercentage: row.firstDisplayedPercentage,
-                  exactPercentage: row.firstPercentage,
-                });
-                perStrain[second].set(row.ancestor.id, {
-                  ancestor: row.ancestor,
-                  displayedPercentage: row.secondDisplayedPercentage,
-                  exactPercentage: row.secondPercentage,
-                });
-              });
-          }
-        }
-        return perStrain.map((rows) => [...rows.values()].sort((a,b) =>
+        // Treat the selected set as one comparison, not as a union of pairwise
+        // comparisons. Preserve the original >=20% requirement, extending it
+        // to every selected lineage. (Two-strain results are unchanged.)
+        const contributions = selections.map((node) => new Map(
+          buildAncestorContributionRows(node,
+            calculateAncestorContributions(node, chartState.nodes, chartState.indexes),
+          ).map((row) => [row.nodeId, row]),
+        ));
+        const commonIds = [...contributions[0].keys()].filter((id) =>
+          !selections.some((node) => node.id === id) &&
+          contributions.every((rows) => rows.has(id) && rows.get(id).exactPercentage >= 20),
+        );
+        return contributions.map((rows) => commonIds.map((id) => ({
+          ancestor: rows.get(id).ancestor,
+          displayedPercentage: rows.get(id).displayedPercentage,
+          exactPercentage: rows.get(id).exactPercentage,
+        })).sort((a, b) =>
           b.exactPercentage - a.exactPercentage ||
           a.ancestor.name.localeCompare(b.ancestor.name),
         ));
-      }
-
-      // With three or more strains, describe only ancestry common to the
-      // entire selected group, not every pairwise relationship.
-      function getGroupComparisonRelationshipStatements(selections) {
-        const depths = selections.map((node) => getAncestorDepths(node));
-        const shared = [...depths[0]].filter(([id]) =>
-          !selections.some((node) => node.id === id) &&
-          depths.every((map) => map.has(id)),
-        );
-        // Foundational origins alone do not establish a useful group
-        // relationship. Retain other existing group relationship behaviour.
-        const meaningfulShared = shared.filter(([id]) => {
-          const ancestor = chartState.indexes.nodesById.get(id);
-          return ancestor && getSpecialType(ancestor) !== "origin";
-        });
-        if (!meaningfulShared.length) return [];
-        // The closest common ancestry makes the group relationship useful
-        // without flooding the panel with very distant root ancestors.
-        const nearest = meaningfulShared.map(([id]) => ({
-          id,
-          sum: depths.reduce((total, map) => total + map.get(id), 0),
-        })).sort((a, b) => a.sum - b.sum);
-        const minimum = nearest[0].sum;
-        return nearest.filter((entry) => entry.sum === minimum).map(({ id }) => {
-          const ancestor = chartState.indexes.nodesById.get(id);
-          return ancestor
-            ? `All selected strains share ${ancestor.name} as an ancestor.`
-            : null;
-        }).filter(Boolean);
       }
 
       function renderComparisonPanel(selections) {
@@ -7066,13 +7048,24 @@
         const contributorsByStrain = getMultiComparisonContributorRows(selections);
         body.replaceChildren();
         panel.classList.toggle("multi-comparison", selections.length > 2);
+        // Size each column to fit its complete title and remove control.
+        // Unused screen width is used before scrolling; titles never wrap.
+        const scale = parseFloat(getComputedStyle(panel).getPropertyValue("--info-panel-scale")) || 1;
+        const measure = document.createElement("canvas").getContext("2d");
+        measure.font = `${16 * scale}px Roboto, Arial, sans-serif`;
+        const minimumWidths = selections.map((node) =>
+          Math.max(165 * scale, Math.ceil(measure.measureText(node.name).width + 49 * scale)),
+        );
+        const gap = 12 * scale;
+        const requiredWidth = minimumWidths.reduce((a, b) => a + b, 0) +
+          gap * (selections.length - 1);
         panel.style.setProperty("--comparison-desired-width",
-          `${Math.max(380, selections.length * 200 + 52)}px`);
+          `${Math.max(380, requiredWidth + 52 * scale)}px`);
         const relationships = document.createElement("div");
         relationships.className = "comparison-relationships";
         const statements = selections.length === 2
           ? getComparisonRelationshipStatements(selections[0], selections[1])
-          : getGroupComparisonRelationshipStatements(selections);
+          : []; // Group relationship descriptions await an agreed rule.
         statements.forEach((statement) => {
           const relationship = document.createElement("div");
           relationship.className = "comparison-relationship";
@@ -7085,6 +7078,9 @@
         const columns = document.createElement("div");
         columns.className = "comparison-panel-columns";
         columns.style.setProperty("--comparison-count", selections.length);
+        columns.style.setProperty("--comparison-required-width", `${requiredWidth}px`);
+        columns.style.setProperty("--comparison-column-widths",
+          minimumWidths.map((width) => `minmax(${width}px, 1fr)`).join(" "));
         selections.forEach((node, index) => {
           const column = document.createElement("section");
           column.className = "comparison-panel-column";
