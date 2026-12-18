@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- WeedTree v5.2.042 -->
+<!-- WeedTree v5.2.043 -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -77,7 +77,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.039";
+      const WEEDTREE_VERSION = "5.2.043";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -8750,6 +8750,7 @@
           closeHeaderMenu();
           renderMyStrainsLibrary();
           showPopup(document.getElementById("myStrainsPopup"));
+          autoTuneMyStrainsThresholds();
           renderMyStrainsGraph();
           syncMyStrainsViewUrl(true);
           return;
@@ -9680,51 +9681,64 @@
         }
       }
 
-      // Show all qualifying common ancestry while it fits the initial graph.
-      // Only introduce filtering if the selection produces more than 20 rows.
-      const MY_STRAINS_TARGET_ROWS = 20;
-      function chooseMyStrainsAutomaticThresholds(contributions, target = MY_STRAINS_TARGET_ROWS) {
-        function countRows(pill, overall) {
-          return contributions.filter(row => row.average >= overall &&
-            row.values.filter(value => value >= pill).length >= 2).length;
+      // Choose the lowest percentage thresholds that fit the real graph height.
+      // The graph uses 27px per ancestor, and two additional row-heights when
+      // both normal ancestry and Origins are present. No Good/Bad difference
+      // is used to determine visibility.
+      function chooseMyStrainsAutomaticThresholds(contributions, availableHeight) {
+        const rowHeight = 27;
+        const graphPadding = 48;
+        const targetHeight = Math.max(0, availableHeight);
+        function visibleRows(pill, overall) {
+          const rows = contributions.filter(row => row.average >= overall &&
+            row.values.filter(value => value >= pill).length >= 2);
+          const normal = rows.some(row => !row.origin);
+          const origins = rows.some(row => row.origin);
+          return {count: rows.length, height: graphPadding +
+            (rows.length + (normal && origins ? 2 : 0)) * rowHeight};
         }
-        const unfilteredCount = countRows(0, 0);
-        if (unfilteredCount <= target) {
-          return {pill: 0, overall: 0, count: unfilteredCount, underTarget: true};
+        const original = visibleRows(0, 0);
+        if (original.height <= targetHeight || original.count === 0) {
+          return {pill: 0, overall: 0, count: original.count};
         }
-        // First raise the overall average cutoff, preserving all individual
-        // contributions wherever possible. Never discard every eligible row
-        // solely to satisfy the target (e.g. tied averages).
-        function bestOverall(pill) {
-          let best = null;
+        // Preserve individual segment detail first; raise the overall threshold
+        // only as far as necessary to fit within the actual pane.
+        let smallestNonempty = null;
+        for (let overall = 0; overall <= 50; overall++) {
+          const result = visibleRows(0, overall);
+          if (!result.count) continue;
+          if (!smallestNonempty || result.count < smallestNonempty.count) {
+            smallestNonempty = {pill:0, overall, count:result.count};
+          }
+          if (result.height <= targetHeight) return {pill:0, overall, count:result.count};
+        }
+        // Only if overall filtering alone cannot fit, adjust the individual
+        // threshold as a last resort. Never force the graph entirely empty.
+        for (let pill = 1; pill <= 50; pill++) {
           for (let overall = 0; overall <= 50; overall++) {
-            const count = countRows(pill, overall);
-            if (count === 0) continue;
-            const underTarget = count <= target;
-            if (!best ||
-                (underTarget && !best.underTarget) ||
-                (underTarget === best.underTarget &&
-                  ((underTarget && count > best.count) ||
-                   (!underTarget && count < best.count) ||
-                   (count === best.count && overall < best.overall)))) {
-              best = {pill, overall, count, underTarget};
+            const result = visibleRows(pill, overall);
+            if (!result.count) continue;
+            if (!smallestNonempty || result.count < smallestNonempty.count) {
+              smallestNonempty = {pill, overall, count:result.count};
             }
-          }
-          return best || {pill, overall: 0, count: 0, underTarget: true};
-        }
-        let best = bestOverall(0);
-        // Only if the overall slider cannot reduce the graph enough, increase
-        // the individual-contribution cutoff as a secondary strategy.
-        if (!best.underTarget) {
-          for (let pill = 1; pill <= 50; pill++) {
-            const candidate = bestOverall(pill);
-            if (candidate.count === 0) continue;
-            if (candidate.underTarget) { best = candidate; break; }
-            if (candidate.count < best.count) best = candidate;
+            if (result.height <= targetHeight) return {pill, overall, count:result.count};
           }
         }
-        return best;
+        return smallestNonempty || {pill:0, overall:0, count:original.count};
       }
+
+      function getMyStrainsAvailableGraphHeight() {
+        const pane = document.querySelector(".my-strains-graph-pane");
+        const host = document.getElementById("myStrainsGraph");
+        if (!pane || !host || pane.clientHeight === 0) return 0;
+        // Account for the heading, slider controls, explanation, panel padding,
+        // and the scrolling offset, without measuring the SVG's own height.
+        const hostTop = host.getBoundingClientRect().top -
+          pane.getBoundingClientRect().top + pane.scrollTop;
+        return Math.max(0, pane.clientHeight - hostTop - 10);
+      }
+
+      let myStrainsThresholdsManuallyAdjusted = false;
 
       function updateMyStrainsThresholdControls() {
         document.getElementById("myStrainsThreshold").value = String(myStrainsContributionThreshold);
@@ -9744,6 +9758,7 @@
 
       function autoTuneMyStrainsThresholds() {
         if (!chartState.isPrepared) return;
+        myStrainsThresholdsManuallyAdjusted = false;
         const libraryNodes = chartState.nodes.filter(node => !isMyStrainsVariantOnlyBase(node));
         const selected = getMyStrainsEntries(libraryNodes)
           .filter(entry => myStrainsRatings.get(entry.key) === "Good" || myStrainsRatings.get(entry.key) === "Bad");
@@ -9764,11 +9779,17 @@
             row.values.push(value);
           }
         }
-        const observations = [...rows.values()].map(row => ({
-          average: row.sum / selected.length,
-          values: row.values
-        }));
-        const chosen = chooseMyStrainsAutomaticThresholds(observations);
+        const observations = [...rows.entries()].map(([id, row]) => {
+          const node = chartState.indexes.nodesById.get(id);
+          return {
+            average: row.sum / selected.length,
+            values: row.values,
+            origin: getSpecialType(node) === "origin" ||
+              (isUnknownIdentity(node) && node.parents.length === 0)
+          };
+        });
+        const chosen = chooseMyStrainsAutomaticThresholds(
+          observations, getMyStrainsAvailableGraphHeight());
         myStrainsContributionThreshold = chosen.overall;
         myStrainsPillContributionThreshold = chosen.pill;
         updateMyStrainsThresholdControls();
@@ -10114,7 +10135,7 @@
         const libraryNodes = chartState.nodes.filter((node) => !isMyStrainsVariantOnlyBase(node));
         for (const entry of getMyStrainsEntries(libraryNodes)) {
           const rating = myStrainsRatings.get(entry.key);
-          if (groups[rating]) groups[rating].push(entry.node);
+          if (groups[rating]) groups[rating].push(entry);
         }
         if (!groups.Good.length && !groups.Bad.length) {
           host.replaceChildren(Object.assign(document.createElement("div"), {
@@ -10127,13 +10148,13 @@
         const selectionCount = groups.Good.length + groups.Bad.length;
         const minimumPillContribution = myStrainsPillContributionThreshold; // Threshold on original individual ancestry, independent of the row-average slider.
         for (const group of ["Good", "Bad"]) {
-          const nodes = groups[group];
-          for (const node of nodes) {
-            const contributions = getMyStrainsAncestralContributions(node);
+          const selectedEntries = groups[group];
+          for (const entry of selectedEntries) {
+            const contributions = getMyStrainsAncestralContributions(entry.node);
             for (const [id, value] of contributions) {
               if (value <= 0) continue;
               if (!rowsByAncestor.has(id)) rowsByAncestor.set(id, {
-                node: chartState.indexes.nodesById.get(id), Good:[], Bad:[], totalContribution: 0
+                node: chartState.indexes.nodesById.get(id), Good:[], Bad:[], GoodSources:[], BadSources:[], totalContribution: 0
               });
               const row = rowsByAncestor.get(id);
               // Row visibility uses the ancestor's average across *all* selected
@@ -10141,13 +10162,25 @@
               row.totalContribution += value;
               // Individual pills use their own original-contribution cutoff;
               // widths remain group-averaged, independent of the row slider.
-              if (value >= minimumPillContribution) row[group].push(value / nodes.length);
+              if (value >= minimumPillContribution) {
+                row[group].push(value / selectedEntries.length);
+                row[`${group}Sources`].push({
+                  label: entry.type === "product" ? entry.product : entry.node.name,
+                  ancestry: value
+                });
+              }
             }
           }
         }
         const entries = [...rowsByAncestor.values()].map((row) => {
           const filtered = {node: row.node, averageContribution: row.totalContribution / selectionCount};
-          for (const group of ["Good", "Bad"]) filtered[group] = row[group].sort((a,b) => b-a);
+          for (const group of ["Good", "Bad"]) {
+            const contributions = row[group].map((value, i) => ({
+              value, source: row[`${group}Sources`][i]
+            })).sort((a,b) => b.value-a.value);
+            filtered[group] = contributions.map(item => item.value);
+            filtered[`${group}Sources`] = contributions.map(item => item.source);
+          }
           // Stars and their order continue to use only the displayed pills.
           filtered.good = filtered.Good.reduce((a,b)=>a+b,0);
           filtered.bad = filtered.Bad.reduce((a,b)=>a+b,0);
@@ -10228,7 +10261,7 @@
             }
           });
           group.appendChild(svgElement("text",{class:"my-strains-graph-label",x:labelWidth-8,y:y+fontSize*.34,"font-size":fontSize,"text-anchor":"end",fill:"#434343","font-family":"Poppins, Arial, sans-serif"},row.node.name));
-          function drawPills(values,direction,palette) {
+          function drawPills(values,sources,direction,palette) {
             let cumulative=0;
             for (let i=0;i<values.length;i++) {
               const size=values[i]*chartScale;
@@ -10242,13 +10275,16 @@
               const shadeStep = 0.16;
               const fill = d3.interpolateRgb(palette[0],palette[1])(Math.min(1, i * shadeStep));
               const rect=svgElement("rect",{x:x+1,y:y-8,width:Math.max(1,size-2),height:17,rx:size>=3?3:0,fill});
-              rect.appendChild(svgElement("title",{},`${values[i].toFixed(2)}% of group average`));
+              const source = sources[i];
+              const groupName = direction < 0 ? "Liked" : "Disliked";
+              rect.appendChild(svgElement("title",{},
+                `${groupName}: ${source.label} — ${source.ancestry.toFixed(2)}% ancestry from ${row.node.name}`));
               group.appendChild(rect);
               cumulative+=slotWidth;
             }
           }
-          drawPills(row.Good,-1,["#d3f19e","#65b800"]);
-          drawPills(row.Bad,1,["#f5cbd1","#d65e77"]);
+          drawPills(row.Good,row.GoodSources,-1,["#d3f19e","#65b800"]);
+          drawPills(row.Bad,row.BadSources,1,["#f5cbd1","#d65e77"]);
           const starX=centre-row.delta*chartScale;
           const star=svgElement("polygon",{points:starPoints.join(" "),transform:`translate(${starX} ${y})`,fill:getNodeLineageColour(row.node),stroke:"#666","stroke-width":1.3,"stroke-linejoin":"round"});
           group.appendChild(star);
@@ -10269,12 +10305,14 @@
         loadMyStrainsRatings();
         const threshold = document.getElementById("myStrainsThreshold");
         threshold.addEventListener("input", () => {
+          myStrainsThresholdsManuallyAdjusted = true;
           myStrainsContributionThreshold = Number(threshold.value);
           document.getElementById("myStrainsThresholdValue").textContent = `${myStrainsContributionThreshold}%`;
           renderMyStrainsGraph();
         });
         const pillThreshold = document.getElementById("myStrainsPillThreshold");
         pillThreshold.addEventListener("input", () => {
+          myStrainsThresholdsManuallyAdjusted = true;
           myStrainsPillContributionThreshold = Number(pillThreshold.value);
           document.getElementById("myStrainsPillThresholdValue").textContent = `${myStrainsPillContributionThreshold}%`;
           renderMyStrainsGraph();
@@ -10339,6 +10377,19 @@
             renderMyStrainsGraph();
           }
         }).observe(graphHost);
+        const graphPane = document.querySelector(".my-strains-graph-pane");
+        let lastPaneHeight = 0;
+        new ResizeObserver(() => {
+          if (pageState.selectionMode !== "my") return;
+          const nextHeight = Math.round(graphPane.getBoundingClientRect().height);
+          if (nextHeight > 0 && nextHeight !== lastPaneHeight) {
+            lastPaneHeight = nextHeight;
+            if (!myStrainsThresholdsManuallyAdjusted) {
+              autoTuneMyStrainsThresholds();
+              renderMyStrainsGraph();
+            }
+          }
+        }).observe(graphPane);
       }
 
       function setupPageControls() {
