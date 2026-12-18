@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- WeedTree v5.2.039 -->
+<!-- WeedTree v5.2.040 -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -1872,7 +1872,7 @@
           <div id="myStrainsTotals" class="my-strains-totals" aria-live="polite"></div>
           <div class="my-strains-library-scroll"><div id="myStrainsList" class="my-strains-list"></div></div>
         </div>
-        <div class="my-strains-graph-pane"><div class="my-strains-panel-heading"><h3>Liked vs Disliked Ancestry</h3><div class="my-strains-thresholds"><label class="my-strains-threshold" for="myStrainsThreshold"><span>Min. average contribution</span><input id="myStrainsThreshold" type="range" min="0" max="50" step="1" value="2" /><output id="myStrainsThresholdValue" for="myStrainsThreshold">2%</output></label><label class="my-strains-threshold" for="myStrainsPillThreshold"><span>Min. strain contribution</span><input id="myStrainsPillThreshold" type="range" min="0" max="100" step="1" value="2" /><output id="myStrainsPillThresholdValue" for="myStrainsPillThreshold">2%</output></label></div></div><p class="my-strains-graph-description">The segments in each row represent that ancestor’s contribution to individual liked (green) or disliked (pink) strains and products, with larger contributions closest to the centre. The star indicates the difference between the two groups, coloured by ancestral dominance.</p><div id="myStrainsGraph" aria-live="polite"></div></div>
+        <div class="my-strains-graph-pane"><div class="my-strains-panel-heading"><h3>Common Ancestry</h3><div class="my-strains-thresholds"><label class="my-strains-threshold" for="myStrainsPillThreshold"><span>Minimum ancestry from a common ancestor</span><input id="myStrainsPillThreshold" type="range" min="0" max="50" step="1" value="2" /><output id="myStrainsPillThresholdValue" for="myStrainsPillThreshold">2%</output></label><label class="my-strains-threshold" for="myStrainsThreshold"><span>Minimum ancestry across all selected strains</span><input id="myStrainsThreshold" type="range" min="0" max="50" step="1" value="2" /><output id="myStrainsThresholdValue" for="myStrainsThreshold">2%</output></label></div></div><p class="my-strains-graph-description">The segments in each row represent that ancestor’s contribution to individual liked (green) or disliked (pink) strains and products, with larger contributions closest to the centre. The star indicates the difference between the two groups, coloured by ancestral dominance.</p><div id="myStrainsGraph" aria-live="polite"></div></div>
       </div>
     </section>
 
@@ -9680,6 +9680,97 @@
         }
       }
 
+      // Choose readable initial thresholds from the actual selected ancestry.
+      // Rows count equally (including Origins); neither Good/Bad difference nor
+      // individual product identity affects whether a row qualifies.
+      const MY_STRAINS_TARGET_ROWS = 25;
+      function chooseMyStrainsAutomaticThresholds(contributions, target = MY_STRAINS_TARGET_ROWS) {
+        // Each record contains the ancestor's average contribution across all
+        // selected entries and the original, unaveraged contributions that
+        // determine whether its individual segments qualify.
+        function bestOverallForPill(pill) {
+          let best = null;
+          for (let overall = 0; overall <= 50; overall++) {
+            let count = 0;
+            for (const row of contributions) {
+              if (row.average < overall) continue;
+              let qualifying = 0;
+              for (const value of row.values) {
+                if (value >= pill) {
+                  qualifying++;
+                  if (qualifying >= 2) break;
+                }
+              }
+              if (qualifying >= 2) count++;
+            }
+            const distance = Math.abs(count - target);
+            // When equally close, preserve more rows and use the least restrictive
+            // overall threshold for predictable, non-arbitrary ties.
+            if (!best || distance < best.distance ||
+                (distance === best.distance && count > best.count) ||
+                (distance === best.distance && count === best.count && overall < best.overall)) {
+              best = {pill, overall, count, distance};
+            }
+          }
+          return best;
+        }
+        // Keep the previously agreed 2% individual cutoff unless changing it
+        // materially improves the initial ~25-row view. Prefer tuning rows.
+        let best = bestOverallForPill(2);
+        if (best.distance > 3) {
+          for (let pill = 0; pill <= 50; pill++) {
+            if (pill === 2) continue;
+            const candidate = bestOverallForPill(pill);
+            const candidateScore = candidate.distance + Math.abs(pill - 2) * 0.25;
+            const bestScore = best.distance + Math.abs(best.pill - 2) * 0.25;
+            if (candidate.distance < best.distance && candidateScore < bestScore &&
+                (candidateScore < bestScore - 0.001 || Math.abs(pill-2)<Math.abs(best.pill-2))) {
+              best = candidate;
+            }
+          }
+        }
+        return best;
+      }
+
+      function updateMyStrainsThresholdControls() {
+        document.getElementById("myStrainsThreshold").value = String(myStrainsContributionThreshold);
+        document.getElementById("myStrainsThresholdValue").textContent = `${myStrainsContributionThreshold}%`;
+        document.getElementById("myStrainsPillThreshold").value = String(myStrainsPillContributionThreshold);
+        document.getElementById("myStrainsPillThresholdValue").textContent = `${myStrainsPillContributionThreshold}%`;
+      }
+
+      function autoTuneMyStrainsThresholds() {
+        if (!chartState.isPrepared) return;
+        const libraryNodes = chartState.nodes.filter(node => !isMyStrainsVariantOnlyBase(node));
+        const selected = getMyStrainsEntries(libraryNodes)
+          .filter(entry => myStrainsRatings.get(entry.key) === "Good" || myStrainsRatings.get(entry.key) === "Bad");
+        if (!selected.length) {
+          myStrainsContributionThreshold = 2;
+          myStrainsPillContributionThreshold = 2;
+          updateMyStrainsThresholdControls();
+          return;
+        }
+        const rows = new Map();
+        for (const entry of selected) {
+          const ancestry = calculateAncestorContributions(entry.node, chartState.nodes, chartState.indexes);
+          for (const [id, value] of ancestry) {
+            if (value <= 0 || !chartState.indexes.nodesById.has(id)) continue;
+            if (!rows.has(id)) rows.set(id, {sum:0,values:[]});
+            const row = rows.get(id);
+            row.sum += value;
+            row.values.push(value);
+          }
+        }
+        const observations = [...rows.values()].map(row => ({
+          average: row.sum / selected.length,
+          values: row.values
+        }));
+        const chosen = chooseMyStrainsAutomaticThresholds(observations);
+        myStrainsContributionThreshold = chosen.overall;
+        myStrainsPillContributionThreshold = chosen.pill;
+        updateMyStrainsThresholdControls();
+      }
+
       function setMyStrainsRating(name, rating) {
         if (myStrainsRatings.get(name) === rating) myStrainsRatings.delete(name);
         else myStrainsRatings.set(name, rating);
@@ -9689,6 +9780,7 @@
           console.warn("My Strains preferences could not be saved.", error);
         }
         renderMyStrainsLibrary();
+        autoTuneMyStrainsThresholds();
         renderMyStrainsGraph();
       }
 
@@ -9752,6 +9844,7 @@
           myStrainsRatings.clear();
           Object.entries(snapshot).forEach(([key, rating]) => myStrainsRatings.set(key, rating));
           renderMyStrainsLibrary();
+          autoTuneMyStrainsThresholds();
           renderMyStrainsGraph();
         } catch (error) {
           window.alert("Could not load this selection into browser storage.");
@@ -10223,11 +10316,13 @@
             console.warn("My Strains preferences could not be saved.", error);
           }
           renderMyStrainsLibrary();
+          autoTuneMyStrainsThresholds();
           renderMyStrainsGraph();
         });
         document.getElementById("myStrainsClose").addEventListener("click", closeMyStrainsWorkspace);
         syncMyStrainsMedicalControls();
         renderMyStrainsLibrary();
+        autoTuneMyStrainsThresholds();
         renderMyStrainsGraph();
         // The graph is redrawn only when its available width changes, so SVG
         // text remains at the same CSS-pixel size as the library text.
