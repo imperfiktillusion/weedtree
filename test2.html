@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- WeedTree v5.2.044 -->
+<!-- WeedTree v5.2.045 -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -77,7 +77,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.044";
+      const WEEDTREE_VERSION = "5.2.045";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -436,6 +436,16 @@
       .my-strains-threshold output { min-width:2.5em; text-align:right; font-variant-numeric:tabular-nums; }
       .my-strains-clear { white-space:nowrap; border:1px solid #aaa; border-radius:5px; background:#fff; color:#434343; padding:5px 9px; font:inherit; font-size:.8rem; cursor:pointer; }
       .my-strains-clear:hover { background:#eee; }
+      .my-strains-saved-menu { position:relative; }
+      .my-strains-saved-list { position:absolute; top:calc(100% + 3px); right:0; z-index:20; width:max-content; min-width:210px; max-width:min(330px, 80vw); max-height:280px; overflow:auto; border:1px solid #aaa; border-radius:5px; background:#fff; box-shadow:0 4px 12px rgba(0,0,0,.18); }
+      .my-strains-saved-list[hidden] { display:none; }
+      .my-strains-saved-entry { display:flex; align-items:center; min-width:0; }
+      .my-strains-saved-entry:hover, .my-strains-saved-entry:focus-within { background:#eee; }
+      .my-strains-saved-entry button { background:none; border:0; color:#434343; font:inherit; font-size:.8rem; cursor:pointer; }
+      .my-strains-saved-load { padding:8px 10px; text-align:left; flex:1; min-width:0; overflow-wrap:anywhere; }
+      .my-strains-saved-delete { padding:7px 10px; flex:0 0 auto; font-size:1rem !important; font-weight:700 !important; }
+      .my-strains-saved-delete:hover, .my-strains-saved-delete:focus-visible { color:#b02848; }
+      .my-strains-saved-separator { border-top:1px solid #ddd; margin:3px 0; }
       .my-strains-graph-description { margin:0 0 11px; color:#666; font-size:.76rem; line-height:1.4; }
       .my-strains-graph-pane svg { width:100%; height:auto; display:block; }
       .my-strains-graph-empty { padding:20px 8px; color:#777; font-size:.86rem; }
@@ -1868,7 +1878,7 @@
       </div>
       <div class="my-strains-workspace">
         <div class="my-strains-library-pane">
-          <div class="my-strains-panel-heading"><h3>Library</h3><div class="my-strains-heading-buttons"><select id="myStrainsSavedSelections" class="my-strains-clear" aria-label="Save or load a named selection"><option value="">Saved selections…</option><option value="__save__">Save current selection…</option></select><button id="myStrainsClear" class="my-strains-clear" type="button">Clear selections</button></div></div>
+          <div class="my-strains-panel-heading"><h3>Library</h3><div class="my-strains-heading-buttons"><div class="my-strains-saved-menu"><button id="myStrainsSavedSelections" class="my-strains-clear my-strains-saved-trigger" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="myStrainsSavedList">Saved selections… <span aria-hidden="true">▾</span></button><div id="myStrainsSavedList" class="my-strains-saved-list" hidden></div></div><button id="myStrainsClear" class="my-strains-clear" type="button">Clear selections</button></div></div>
           <div id="myStrainsTotals" class="my-strains-totals" aria-live="polite"></div>
           <div class="my-strains-library-scroll"><div id="myStrainsList" class="my-strains-list"></div></div>
         </div>
@@ -9829,30 +9839,58 @@
           console.warn("Could not restore named My Strains selections.", error);
         }
       }
+      function closeMyStrainsSavedMenu() {
+        const list = document.getElementById("myStrainsSavedList");
+        list.hidden = true;
+        document.getElementById("myStrainsSavedSelections").setAttribute("aria-expanded", "false");
+      }
       function renderMyStrainsSavedSelections() {
-        const select = document.getElementById("myStrainsSavedSelections");
-        select.replaceChildren();
-        select.add(new Option("Saved selections…", ""));
-        select.add(new Option("Save current selection…", "__save__"));
+        const list = document.getElementById("myStrainsSavedList");
+        list.replaceChildren();
+        const saveRow = document.createElement("div");
+        saveRow.className = "my-strains-saved-entry";
+        const save = document.createElement("button");
+        save.type = "button";
+        save.className = "my-strains-saved-load";
+        save.textContent = "Save current selection…";
+        save.addEventListener("click", () => {
+          closeMyStrainsSavedMenu();
+          saveNamedMyStrainsSelection();
+        });
+        saveRow.appendChild(save);
+        list.appendChild(saveRow);
         const names = [...myStrainsSnapshots.keys()].sort((a, b) => a.localeCompare(b));
         if (names.length) {
-          const loadGroup = document.createElement("optgroup");
-          loadGroup.label = "Load selection";
-          const deleteGroup = document.createElement("optgroup");
-          deleteGroup.label = "Delete saved selection";
-          for (const [index, name] of names.entries()) {
-            const load = new Option(name, `load:${index}`);
-            load.dataset.name = name;
-            load.dataset.action = "load";
-            loadGroup.appendChild(load);
-            const remove = new Option(`Delete: ${name}`, `delete:${index}`);
-            remove.dataset.name = name;
-            remove.dataset.action = "delete";
-            deleteGroup.appendChild(remove);
-          }
-          select.append(loadGroup, deleteGroup);
+          const separator = document.createElement("div");
+          separator.className = "my-strains-saved-separator";
+          separator.setAttribute("role", "separator");
+          list.appendChild(separator);
         }
-        select.value = "";
+        for (const name of names) {
+          const row = document.createElement("div");
+          row.className = "my-strains-saved-entry";
+          const load = document.createElement("button");
+          load.type = "button";
+          load.className = "my-strains-saved-load";
+          load.textContent = name;
+          load.title = `Load “${name}”`;
+          load.addEventListener("click", () => {
+            closeMyStrainsSavedMenu();
+            restoreNamedMyStrainsSelection(name);
+          });
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "my-strains-saved-delete";
+          remove.textContent = "×";
+          remove.setAttribute("aria-label", `Delete saved selection “${name}”`);
+          remove.title = `Delete “${name}”`;
+          remove.addEventListener("click", () => {
+            closeMyStrainsSavedMenu();
+            deleteNamedMyStrainsSelection(name);
+          });
+          row.append(load, remove);
+          list.appendChild(row);
+        }
       }
       function saveNamedMyStrainsSelection() {
         const proposed = window.prompt("Name this selection:");
@@ -10358,16 +10396,21 @@
         });
         loadMyStrainsSnapshots();
         renderMyStrainsSavedSelections();
-        document.getElementById("myStrainsSavedSelections").addEventListener("change", (event) => {
-          const selectedOption = event.target.selectedOptions[0];
-          const value = event.target.value;
-          const action = selectedOption?.dataset.action;
-          const name = selectedOption?.dataset.name;
-          // Reset immediately so selecting the same saved item again works.
-          event.target.value = "";
-          if (value === "__save__") saveNamedMyStrainsSelection();
-          else if (action === "load" && name) restoreNamedMyStrainsSelection(name);
-          else if (action === "delete" && name) deleteNamedMyStrainsSelection(name);
+        const savedTrigger = document.getElementById("myStrainsSavedSelections");
+        const savedList = document.getElementById("myStrainsSavedList");
+        savedTrigger.addEventListener("click", () => {
+          savedList.hidden = !savedList.hidden;
+          savedTrigger.setAttribute("aria-expanded", String(!savedList.hidden));
+        });
+        document.addEventListener("click", (event) => {
+          if (!event.target.closest(".my-strains-saved-menu")) closeMyStrainsSavedMenu();
+        });
+        document.addEventListener("keydown", (event) => {
+          if (event.key === "Escape" && !savedList.hidden) {
+            closeMyStrainsSavedMenu();
+            savedTrigger.focus();
+            event.stopPropagation();
+          }
         });
         const selectedOnlyButton = document.getElementById("myStrainsSelectedOnly");
         selectedOnlyButton.addEventListener("click", () => {
