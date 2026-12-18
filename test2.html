@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- WeedTree v5.2.036 -->
+<!-- WeedTree v5.2.037 -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -10093,10 +10093,12 @@
         const maxGood=Math.max(0,...entries.map((r)=>r.good));
         const maxBad=Math.max(0,...entries.map((r)=>r.bad));
         let chartScale=chartHalfWidth/Math.max(1,maxGood,maxBad);
+        const segmentGap = 2; // Keep each contribution visually distinct.
         const paintedWidth = (values, scale) => values.reduce((sum, value) =>
-          sum + Math.max(1, value*scale), 0);
-        // Capping tiny segments to 1px may lengthen a bar. Reduce the shared
-        // display scale only if necessary to keep all segments inside the pane.
+          sum + Math.max(1, value*scale), 0) +
+          Math.max(0, values.length - 1) * segmentGap;
+        // Minimum 1px coloured segments and 2px gaps may lengthen a bar.
+        // Reduce only the visual scale as needed to fit the plotting area.
         if (entries.some((row) => Math.max(paintedWidth(row.Good, chartScale),
           paintedWidth(row.Bad, chartScale)) > chartHalfWidth)) {
           let low=0, high=chartScale;
@@ -10150,8 +10152,8 @@
             for (let i=0;i<values.length;i++) {
               const calculatedWidth=values[i]*chartScale;
               const paintedWidth=Math.max(1,calculatedWidth);
-              // Pack outward from the centre: every painted segment touches
-              // its neighbour, including those displayed as a solid 1px line.
+              // Pack outward from the centre with a clear gap between pills;
+              // even 1px-wide contributions retain their own colour.
               const x=direction<0?centre-cumulative-paintedWidth:centre+cumulative;
               // Fixed shade progression, capped after seven steps. A row with
               // two pills only uses the first two (lightest) shades.
@@ -10159,7 +10161,7 @@
               const rect=svgElement("rect",{x,y:y-8,width:paintedWidth,height:17,rx:0,fill,"shape-rendering":"crispEdges"});
               rect.appendChild(svgElement("title",{},`${values[i].toFixed(2)}% of group average`));
               group.appendChild(rect);
-              cumulative+=paintedWidth;
+              cumulative+=paintedWidth+segmentGap;
             }
           }
           drawPills(row.Good,-1,["#d3f19e","#65b800"]);
