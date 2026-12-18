@@ -10033,8 +10033,10 @@
             for (let i=0;i<values.length;i++) {
               const size=values[i]*chartScale;
               const x=direction<0?centre-cumulative-size:centre+cumulative;
-              const t=values.length<=1?0:i/(values.length-1);
-              const fill = d3.interpolateRgb(palette[0],palette[1])(t);
+              // Fixed shade progression: each successive pill gets one darker
+              // step, regardless of how many pills are visible in this row.
+              const shadeStep = 0.16;
+              const fill = d3.interpolateRgb(palette[0],palette[1])(Math.min(1, i * shadeStep));
               const rect=svgElement("rect",{x:x+1,y:y-8,width:Math.max(.1,size-2),height:17,rx:3,fill});
               rect.appendChild(svgElement("title",{},`${values[i].toFixed(2)}% of group average`));
               group.appendChild(rect);
