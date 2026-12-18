@@ -76,7 +76,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.022";
+      const WEEDTREE_VERSION = "5.2.027";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -2698,7 +2698,6 @@
       }
 
       function prepareGraphData() {
-        myStrainsProviderCache.clear();
         chartState.nodes = convertSpreadsheetRowsToNodes(chartState.strainData);
         chartState.indexes = buildGraphIndexes(chartState.nodes);
         validateGraphData(chartState.nodes, chartState.indexes);
@@ -9680,25 +9679,45 @@
         return parseSemicolonSeparatedValues(node.product);
       }
 
-      const myStrainsProviderCache = new Map();
-      function getMyStrainsProviderNames(node) {
-        if (myStrainsProviderCache.has(node.id)) return myStrainsProviderCache.get(node.id);
-        const providerNames = new Set();
-        const rowByName = new Map(chartState.strainData.map((row) => [row.Strain, row]));
-        const visited = new Set();
-        function visit(item) {
-          if (!item || visited.has(item.name)) return;
-          visited.add(item.name);
-          const row = rowByName.get(item.name);
-          if (row?.Brand && row?.Product) {
-            row.Brand.split(";").map((v) => v.trim()).filter(Boolean).forEach((v) => providerNames.add(v));
-          }
-          // Do not attribute variant products/providers to the parent cultivar.
+      // Product names are stored in the existing semicolon-delimited Product
+      // field. Each is a separate reviewable library item, but shares its
+      // owning strain's single genealogical node.
+      function getMyStrainsProductKey(nodeName, productName) {
+        return `product:${JSON.stringify([nodeName, productName])}`;
+      }
+
+      function getMyStrainsKnownBrands() {
+        const brands = new Set();
+        for (const row of chartState.strainData) {
+          parseSemicolonSeparatedValues(row.Brand).forEach((brand) => brands.add(brand));
         }
-        visit(node);
-        const names = [...providerNames];
-        myStrainsProviderCache.set(node.id, names);
-        return names;
+        // Prefer the longest prefix when a provider is itself a prefix of
+        // another known provider name.
+        return [...brands].sort((a, b) => b.length - a.length || a.localeCompare(b));
+      }
+
+      function getMyStrainsProductBrand(productName, knownBrands) {
+        const normalized = productName.trim().toLocaleLowerCase();
+        return knownBrands.find((brand) => {
+          const prefix = brand.toLocaleLowerCase();
+          return normalized === prefix ||
+            (normalized.startsWith(prefix) && /[^\p{L}\p{N}]/u.test(productName.charAt(brand.length)));
+        }) || "";
+      }
+
+      function getMyStrainsEntries(nodes) {
+        const entries = [];
+        const knownBrands = getMyStrainsKnownBrands();
+        for (const node of nodes) {
+          entries.push({node, type:"strain", key:node.name, title:node.name,
+            product:"", brand:""});
+          for (const product of getMyStrainsProducts(node)) {
+            entries.push({node, type:"product", key:getMyStrainsProductKey(node.name, product),
+              title:node.name, product,
+              brand:getMyStrainsProductBrand(product, knownBrands)});
+          }
+        }
+        return entries;
       }
 
       function isMyStrainsVariantOnlyBase(node) {
@@ -9790,51 +9809,63 @@
         const selectedOnly = document.getElementById("myStrainsSelectedOnly").getAttribute("aria-pressed") === "true";
         const selectedSort = document.getElementById("myStrainsSort").value;
         const sortMode = selectedSort === "rating" ? myStrainsPreviousSort : selectedSort;
-        // A variant's base is a lineage reference, not a second library choice.
         const libraryNodes = chartState.nodes.filter((node) => !isMyStrainsVariantOnlyBase(node));
-        const matches = libraryNodes.filter((node) => {
-          // Saved Meh ratings stay intact, but are hidden from this iteration.
-          if (selectedOnly && !["Good", "Bad"].includes(myStrainsRatings.get(node.name))) return false;
-          const products = getMyStrainsProducts(node);
-          const row = chartState.strainData.find((item) => item.Strain === node.name);
-          if (nzOnly && !(node.special?.trim().toLowerCase() === "nz medical" && products.length)) return false;
-          return !search || node.name.toLowerCase().includes(search) ||
+        const allEntries = getMyStrainsEntries(libraryNodes);
+        const isReviewed = (entry) => ["Good", "Bad"].includes(myStrainsRatings.get(entry.key));
+        // Normal view: one entry per strain; medical view: one per medical
+        // product; selections view: separately reviewed strains and products.
+        const available = allEntries.filter((entry) => {
+          if (nzOnly) {
+            if (entry.type !== "product") return false;
+            const special = entry.node.special?.trim().toLowerCase();
+            if (special !== "nz medical" && special !== "ex nz medical") return false;
+          } else if (!selectedOnly && entry.type !== "strain") return false;
+          return !selectedOnly || isReviewed(entry);
+        });
+        const matches = available.filter((entry) => {
+          if (!search) return true;
+          const {node, product, brand} = entry;
+          // Strain records remain searchable by any associated product;
+          // product records search their own product, not sibling products.
+          return node.name.toLowerCase().includes(search) ||
             node.alsoKnownAs?.toLowerCase().includes(search) ||
-            products.some((product) => product.toLowerCase().includes(search)) ||
-            (row?.Brand || "").toLowerCase().includes(search);
+            product.toLowerCase().includes(search) ||
+            brand.toLowerCase().includes(search) ||
+            (entry.type === "strain" && getMyStrainsProducts(node).some((name) => name.toLowerCase().includes(search)));
         }).sort((a, b) => {
-          const byName = a.name.localeCompare(b.name);
+          const byName = a.title.localeCompare(b.title) || a.product.localeCompare(b.product);
           if (selectedSort === "rating") {
-            const ratingRank = (node) => myStrainsRatings.get(node.name) === "Good" ? 0
-              : myStrainsRatings.get(node.name) === "Bad" ? 1 : 2;
+            const ratingRank = (entry) => myStrainsRatings.get(entry.key) === "Good" ? 0
+              : myStrainsRatings.get(entry.key) === "Bad" ? 1 : 2;
             const difference = ratingRank(a) - ratingRank(b);
             if (difference) return difference;
           }
           if (sortMode === "brand") {
-            // The first alphabetical provider supplies the sort key for
-            // cultivars associated with more than one provider.
-            const brandA = [...getMyStrainsProviderNames(a)].sort((x,y)=>x.localeCompare(y))[0];
-            const brandB = [...getMyStrainsProviderNames(b)].sort((x,y)=>x.localeCompare(y))[0];
-            if (!brandA || !brandB) return brandA ? -1 : brandB ? 1 : byName;
-            return brandA.localeCompare(brandB) || byName;
+            // For products, use the actual branded product identity; brand
+            // prefixes come from the existing Brand column. Strain records
+            // have no single authoritative product brand.
+            const sortKey = (entry) => entry.type === "product"
+              ? (entry.brand || entry.product) : entry.title;
+            return sortKey(a).localeCompare(sortKey(b)) ||
+              (a.product || a.title).localeCompare(b.product || b.title) || byName;
           }
           if (sortMode === "dominance") {
-            // Sativa → Indica by the SAME continuous calculated position
-            // that orders lineage colours, rather than coarse categories.
-            return getLineageColourSortPosition(b) - getLineageColourSortPosition(a) || byName;
+            return getLineageColourSortPosition(b.node) - getLineageColourSortPosition(a.node) || byName;
           }
           return byName;
         });
 
         const counts = {Good:0, Meh:0, Bad:0};
-        libraryNodes.forEach((node) => {
-          const rating = myStrainsRatings.get(node.name);
+        allEntries.forEach((entry) => {
+          const rating = myStrainsRatings.get(entry.key);
           if (rating) counts[rating]++;
         });
+        const libraryLabel = nzOnly ? "products" : selectedOnly ? "reviewed entries" : "strains";
         document.getElementById("myStrainsTotals").textContent =
-          `${libraryNodes.length} strains in library, ${matches.length} shown · Good ${counts.Good} · Bad ${counts.Bad}`;
+          `${available.length} ${libraryLabel} in library, ${matches.length} shown · Good ${counts.Good} · Bad ${counts.Bad}`;
         const fragment = document.createDocumentFragment();
-        matches.forEach((node) => {
+        matches.forEach((entry) => {
+          const {node} = entry;
           const row = document.createElement("div"); row.className = "my-strains-item";
           row.dataset.myStrainName = node.name;
           row.addEventListener("pointerenter", () => highlightMatchingMyStrainsRow(node.name, true, "library"));
@@ -9842,7 +9873,7 @@
           const label = document.createElement("div"); label.className="my-strains-item-label";
           const name = document.createElement("div"); name.textContent = node.name;
           label.appendChild(name);
-          const products = getMyStrainsProducts(node);
+          const products = entry.type === "product" ? [entry.product] : getMyStrainsProducts(node);
           if (products.length) {
             const detail = document.createElement("div"); detail.className="my-strains-item-product";
             detail.textContent = products.join("; "); label.appendChild(detail);
@@ -9858,36 +9889,34 @@
           if (sortMode === "dominance") {
             const marker = getMyStrainsDominanceMarkerData(node);
             const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-              icon.setAttribute("class", "my-strains-dominance-marker");
-              icon.setAttribute("viewBox", "-15 -15 30 30");
-              icon.setAttribute("role", "img");
-              icon.setAttribute("aria-label", `Lineage dominance ${marker.side} ${marker.label}`);
-              const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-              circle.setAttribute("r", "12.5");
-              circle.setAttribute("fill", marker.colour);
-              const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
-              text.setAttribute("x", "0"); text.setAttribute("y", ".5");
-              text.textContent = marker.label;
-              icon.append(circle, text);
-              buttons.appendChild(icon);
+            icon.setAttribute("class", "my-strains-dominance-marker");
+            icon.setAttribute("viewBox", "-15 -15 30 30");
+            icon.setAttribute("role", "img");
+            icon.setAttribute("aria-label", `Lineage dominance ${marker.side} ${marker.label}`);
+            const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+            circle.setAttribute("r", "12.5");
+            circle.setAttribute("fill", marker.colour);
+            const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            text.setAttribute("x", "0"); text.setAttribute("y", ".5");
+            text.textContent = marker.label;
+            icon.append(circle, text);
+            buttons.appendChild(icon);
           }
           for (const rating of ["Good", "Bad"]) {
             const button = document.createElement("button");
             button.type = "button"; button.dataset.rating = rating;
-            button.setAttribute("aria-label", `${rating}: ${node.name}`);
-            button.setAttribute("aria-pressed", String(myStrainsRatings.get(node.name) === rating));
+            button.setAttribute("aria-label", `${rating}: ${entry.product || node.name}`);
+            button.setAttribute("aria-pressed", String(myStrainsRatings.get(entry.key) === rating));
             button.title = rating;
             button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${MY_STRAINS_ICONS[rating]}</svg>`;
-            button.addEventListener("click", (event) => {
-              setMyStrainsRating(node.name, rating);
-            });
+            button.addEventListener("click", () => setMyStrainsRating(entry.key, rating));
             buttons.appendChild(button);
           }
           row.append(label, buttons); fragment.appendChild(row);
         });
         if (!matches.length) {
           const empty = document.createElement("div"); empty.className="my-strains-empty";
-          empty.textContent="No matching strains."; fragment.appendChild(empty);
+          empty.textContent="No matching strains or products."; fragment.appendChild(empty);
         }
         list.replaceChildren(fragment);
       }
@@ -9898,11 +9927,13 @@
         const host = document.getElementById("myStrainsGraph");
         if (!host || !chartState.isPrepared) return;
         const groups = {Good: [], Meh: [], Bad: []};
-        // Variant bases are lineage anchors, not independent classification choices.
-        for (const node of chartState.nodes) {
-          if (isMyStrainsVariantOnlyBase(node)) continue;
-          const rating = myStrainsRatings.get(node.name);
-          if (groups[rating]) groups[rating].push(node);
+        // Each strain or product classification contributes one observation.
+        // Product reviews share their cultivar's lineage, but aren't merged
+        // with its strain review or sibling product reviews.
+        const libraryNodes = chartState.nodes.filter((node) => !isMyStrainsVariantOnlyBase(node));
+        for (const entry of getMyStrainsEntries(libraryNodes)) {
+          const rating = myStrainsRatings.get(entry.key);
+          if (groups[rating]) groups[rating].push(entry.node);
         }
         if (!groups.Good.length && !groups.Bad.length) {
           host.replaceChildren(Object.assign(document.createElement("div"), {
