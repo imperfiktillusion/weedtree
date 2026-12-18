@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- WeedTree v5.2.047 -->
+<!-- WeedTree v5.2.048 -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -77,7 +77,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.047";
+      const WEEDTREE_VERSION = "5.2.048";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -398,6 +398,7 @@
       #myStrainsPopup[style*="display: block"] { display: flex !important; }
       .my-strains-heading { display:flex; flex:0 0 auto; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; }
       .my-strains-heading h2 { margin:0; font-size:1.35rem; }
+      #myStrainsPopup .my-strains-heading { padding-right:48px; }
       .my-strains-actions { display:flex; flex:0 0 auto; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
       .my-strains-actions input, .my-strains-actions select {
         box-sizing:border-box; min-width:0; padding:8px 10px; border:1px solid #aaa;
@@ -1866,7 +1867,7 @@
     <section id="myStrainsPopup" class="popup" role="dialog" aria-modal="true" aria-labelledby="myStrainsTitle" tabindex="-1">
       <div class="my-strains-heading">
         <h2 id="myStrainsTitle">My Strains</h2>
-        <button id="myStrainsClose" class="my-strains-clear" type="button" aria-label="Close My Strains">Close ×</button>
+        <button id="myStrainsClose" class="close-button symbol-button symbol-close" type="button" aria-label="Close My Strains" title="Close"></button>
       </div>
       <div class="my-strains-actions">
         <select id="myStrainsSort" aria-label="Sort My Strains library">
@@ -9704,7 +9705,10 @@
         if (!pane || !host || pane.clientHeight === 0) return 0;
         const hostTop = host.getBoundingClientRect().top -
           pane.getBoundingClientRect().top + pane.scrollTop;
-        return Math.max(0, pane.clientHeight - hostTop - 10);
+        // The SVG is tightly bounded around its final row; the pane's own
+        // bottom padding supplies the visual breathing room.
+        return Math.max(0, pane.clientHeight - hostTop -
+          parseFloat(getComputedStyle(pane).paddingBottom || 0));
       }
 
       function chooseMyStrainsAutomaticThresholds() {
@@ -10303,9 +10307,12 @@
           return;
         }
         const rowCount=normal.length+origins.length+(origins.length&&normal.length?2:0);
-        const height=48+rowCount*lineHeight;
+        // Rows start at y=25, advance by lineHeight, and extend at most 11px
+        // below their centre (star points). Leave 7px below the last star,
+        // rather than the previous 38px of unused SVG canvas.
+        const height=16+rowCount*lineHeight;
         const svg=svgElement("svg",{viewBox:`0 0 ${width} ${height}`,role:"img","aria-label":"Good and Bad ancestral contribution comparison"});
-        svg.appendChild(svgElement("line",{x1:centre,y1:8,x2:centre,y2:height-12,stroke:"#888","stroke-width":.9}));
+        svg.appendChild(svgElement("line",{x1:centre,y1:8,x2:centre,y2:height-6,stroke:"#888","stroke-width":.9}));
         let y=25;
         const starPoints=[];
         for (let i=0;i<10;i++) {
