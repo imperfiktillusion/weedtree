@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- WeedTree v5.2.043 -->
+<!-- WeedTree v5.2.044 -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -77,7 +77,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.043";
+      const WEEDTREE_VERSION = "5.2.044";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -1872,7 +1872,7 @@
           <div id="myStrainsTotals" class="my-strains-totals" aria-live="polite"></div>
           <div class="my-strains-library-scroll"><div id="myStrainsList" class="my-strains-list"></div></div>
         </div>
-        <div class="my-strains-graph-pane"><div class="my-strains-panel-heading"><h3>Common Ancestry</h3><div class="my-strains-thresholds"><label class="my-strains-threshold" for="myStrainsPillThreshold"><span>Minimum ancestry from a common ancestor</span><input id="myStrainsPillThreshold" type="range" min="0" max="50" step="1" value="0" /><output id="myStrainsPillThresholdValue" for="myStrainsPillThreshold">0%</output></label><label class="my-strains-threshold" for="myStrainsThreshold"><span>Minimum ancestry across all selected strains</span><input id="myStrainsThreshold" type="range" min="0" max="50" step="1" value="0" /><output id="myStrainsThresholdValue" for="myStrainsThreshold">0%</output></label></div></div><p class="my-strains-graph-description">The segments in each row represent that ancestor’s contribution to individual liked (green) or disliked (pink) strains and products, with larger contributions closest to the centre. The star indicates the difference between the two groups, coloured by ancestral dominance.</p><div id="myStrainsGraph" aria-live="polite"></div></div>
+        <div class="my-strains-graph-pane"><div class="my-strains-panel-heading"><h3>Common Ancestry</h3><div class="my-strains-thresholds"><label class="my-strains-threshold" for="myStrainsPillThreshold"><span>Minimum ancestry from a common ancestor</span><input id="myStrainsPillThreshold" type="range" min="0" max="50" step="1" value="0" /><output id="myStrainsPillThresholdValue" for="myStrainsPillThreshold">0%</output></label><label class="my-strains-threshold" for="myStrainsThreshold"><span>Minimum ancestry across all selected strains</span><input id="myStrainsThreshold" type="range" min="0" max="50" step="1" value="0" /><output id="myStrainsThresholdValue" for="myStrainsThreshold">0%</output></label></div></div><p class="my-strains-graph-description">Each segment shows how much ancestry a selected strain or product inherits from the ancestor named in that row. Green represents liked, pink disliked, and larger contributions sit nearer the centre. The star shows the difference between the groups’ average contributions; its colour indicates ancestral dominance.</p><div id="myStrainsGraph" aria-live="polite"></div></div>
       </div>
     </section>
 
@@ -9759,7 +9759,8 @@
       function autoTuneMyStrainsThresholds() {
         if (!chartState.isPrepared) return;
         myStrainsThresholdsManuallyAdjusted = false;
-        const libraryNodes = chartState.nodes.filter(node => !isMyStrainsVariantOnlyBase(node));
+        const libraryNodes = chartState.nodes.filter(node =>
+          !isMyStrainsVariantOnlyBase(node) && !isMyStrainsNamePlaceholder(node));
         const selected = getMyStrainsEntries(libraryNodes)
           .filter(entry => myStrainsRatings.get(entry.key) === "Good" || myStrainsRatings.get(entry.key) === "Bad");
         if (!selected.length) {
@@ -9772,7 +9773,8 @@
         for (const entry of selected) {
           const ancestry = getMyStrainsAncestralContributions(entry.node);
           for (const [id, value] of ancestry) {
-            if (value <= 0 || !chartState.indexes.nodesById.has(id)) continue;
+            if (value <= 0 || !chartState.indexes.nodesById.has(id) ||
+                isMyStrainsNamePlaceholder(chartState.indexes.nodesById.get(id))) continue;
             if (!rows.has(id)) rows.set(id, {sum:0,values:[]});
             const row = rows.get(id);
             row.sum += value;
@@ -9832,8 +9834,23 @@
         select.replaceChildren();
         select.add(new Option("Saved selections…", ""));
         select.add(new Option("Save current selection…", "__save__"));
-        for (const name of [...myStrainsSnapshots.keys()].sort((a, b) => a.localeCompare(b))) {
-          select.add(new Option(name, name));
+        const names = [...myStrainsSnapshots.keys()].sort((a, b) => a.localeCompare(b));
+        if (names.length) {
+          const loadGroup = document.createElement("optgroup");
+          loadGroup.label = "Load selection";
+          const deleteGroup = document.createElement("optgroup");
+          deleteGroup.label = "Delete saved selection";
+          for (const [index, name] of names.entries()) {
+            const load = new Option(name, `load:${index}`);
+            load.dataset.name = name;
+            load.dataset.action = "load";
+            loadGroup.appendChild(load);
+            const remove = new Option(`Delete: ${name}`, `delete:${index}`);
+            remove.dataset.name = name;
+            remove.dataset.action = "delete";
+            deleteGroup.appendChild(remove);
+          }
+          select.append(loadGroup, deleteGroup);
         }
         select.value = "";
       }
@@ -9859,6 +9876,20 @@
           window.alert("Could not save this selection in browser storage.");
         }
       }
+      function deleteNamedMyStrainsSelection(name) {
+        if (!myStrainsSnapshots.has(name)) return;
+        if (!window.confirm(`Permanently delete the saved selection “${name}”?`)) return;
+        const next = new Map(myStrainsSnapshots);
+        next.delete(name);
+        try {
+          localStorage.setItem(MY_STRAINS_SNAPSHOTS_KEY, JSON.stringify(Object.fromEntries(next)));
+          myStrainsSnapshots.delete(name);
+          renderMyStrainsSavedSelections();
+        } catch (error) {
+          window.alert("Could not delete this saved selection from browser storage.");
+        }
+      }
+
       function restoreNamedMyStrainsSelection(name) {
         const snapshot = myStrainsSnapshots.get(name);
         if (!snapshot) return;
@@ -9920,6 +9951,12 @@
           }
         }
         return entries;
+      }
+
+      // My Strains excludes name-based "unknown" genealogy placeholders only.
+      // Do not use the separate Unknown data column or change the lineage chart.
+      function isMyStrainsNamePlaceholder(node) {
+        return /\bunknown\b/i.test(node?.name || "");
       }
 
       function isMyStrainsVariantOnlyBase(node) {
@@ -10011,7 +10048,8 @@
         const selectedOnly = document.getElementById("myStrainsSelectedOnly").getAttribute("aria-pressed") === "true";
         const selectedSort = document.getElementById("myStrainsSort").value;
         const sortMode = selectedSort === "rating" ? myStrainsPreviousSort : selectedSort;
-        const libraryNodes = chartState.nodes.filter((node) => !isMyStrainsVariantOnlyBase(node));
+        const libraryNodes = chartState.nodes.filter((node) =>
+          !isMyStrainsVariantOnlyBase(node) && !isMyStrainsNamePlaceholder(node));
         const allEntries = getMyStrainsEntries(libraryNodes);
         const isReviewed = (entry) => ["Good", "Bad"].includes(myStrainsRatings.get(entry.key));
         // Normal view: one entry per strain; medical view: one per medical
@@ -10132,7 +10170,8 @@
         // Each strain or product classification contributes one observation.
         // Product reviews share their cultivar's lineage, but aren't merged
         // with its strain review or sibling product reviews.
-        const libraryNodes = chartState.nodes.filter((node) => !isMyStrainsVariantOnlyBase(node));
+        const libraryNodes = chartState.nodes.filter((node) =>
+          !isMyStrainsVariantOnlyBase(node) && !isMyStrainsNamePlaceholder(node));
         for (const entry of getMyStrainsEntries(libraryNodes)) {
           const rating = myStrainsRatings.get(entry.key);
           if (groups[rating]) groups[rating].push(entry);
@@ -10152,7 +10191,7 @@
           for (const entry of selectedEntries) {
             const contributions = getMyStrainsAncestralContributions(entry.node);
             for (const [id, value] of contributions) {
-              if (value <= 0) continue;
+              if (value <= 0 || isMyStrainsNamePlaceholder(chartState.indexes.nodesById.get(id))) continue;
               if (!rowsByAncestor.has(id)) rowsByAncestor.set(id, {
                 node: chartState.indexes.nodesById.get(id), Good:[], Bad:[], GoodSources:[], BadSources:[], totalContribution: 0
               });
@@ -10320,11 +10359,15 @@
         loadMyStrainsSnapshots();
         renderMyStrainsSavedSelections();
         document.getElementById("myStrainsSavedSelections").addEventListener("change", (event) => {
+          const selectedOption = event.target.selectedOptions[0];
           const value = event.target.value;
+          const action = selectedOption?.dataset.action;
+          const name = selectedOption?.dataset.name;
           // Reset immediately so selecting the same saved item again works.
           event.target.value = "";
           if (value === "__save__") saveNamedMyStrainsSelection();
-          else if (value) restoreNamedMyStrainsSelection(value);
+          else if (action === "load" && name) restoreNamedMyStrainsSelection(name);
+          else if (action === "delete" && name) deleteNamedMyStrainsSelection(name);
         });
         const selectedOnlyButton = document.getElementById("myStrainsSelectedOnly");
         selectedOnlyButton.addEventListener("click", () => {
