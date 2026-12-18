@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- WeedTree v5.2.033 -->
+<!-- WeedTree v5.2.034 -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -10056,15 +10056,10 @@
         }).filter((row) => row.node &&
           row.averageContribution >= myStrainsContributionThreshold &&
           row.Good.length+row.Bad.length >= 2);
-        // Positive differences (Good) first, negative differences (Bad) last.
-        // Origins are sorted by this same rule in their own section.
-        entries.sort((a,b) => b.delta-a.delta || a.node.name.localeCompare(b.node.name));
         // Terminal Unknown ancestry identities are origins, not cultivated
-        // ancestors. Keep their contribution and Good–Bad sorting unchanged.
+        // ancestors. Both sections retain the same signed difference order.
         const isPreferenceOrigin = (node) => getSpecialType(node) === "origin" ||
           (isUnknownIdentity(node) && node.parents.length === 0);
-        const normal = entries.filter((row) => !isPreferenceOrigin(row.node));
-        const origins = entries.filter((row) => isPreferenceOrigin(row.node));
         if (!entries.length) {
           host.replaceChildren(Object.assign(document.createElement("div"), {
             className: "my-strains-graph-empty", textContent: `No ancestors meet the ${myStrainsContributionThreshold}% average contribution and two-contributor limits.`
@@ -10096,6 +10091,32 @@
         // The centre line stays centred in the graph area.
         const chartHalfWidth=(width-labelWidth)/2-12;
         const chartScale=chartHalfWidth/Math.max(1,maxGood,maxBad);
+        // The displayed SVG rectangle has a 1px inset on each side of its
+        // proportional segment. Suppress rectangles that would render at 2px
+        // or less at this actual pane width. Only the retained contributions
+        // determine star positions, row order, and the two-pill requirement.
+        // Keep the scale from the original qualifying rows: this changes only
+        // barely visible segments, without resizing the remaining bars.
+        const minRenderedPillWidth = 2;
+        const visibleEntries = entries.filter((row) => {
+          for (const side of ["Good", "Bad"]) {
+            row[side] = row[side].filter((value) => Math.max(.1, value * chartScale - 2) > minRenderedPillWidth);
+          }
+          row.good = row.Good.reduce((sum, value) => sum + value, 0);
+          row.bad = row.Bad.reduce((sum, value) => sum + value, 0);
+          row.delta = row.good - row.bad;
+          return row.Good.length + row.Bad.length >= 2;
+        });
+        visibleEntries.sort((a, b) => b.delta - a.delta || a.node.name.localeCompare(b.node.name));
+        const normal = visibleEntries.filter((row) => !isPreferenceOrigin(row.node));
+        const origins = visibleEntries.filter((row) => isPreferenceOrigin(row.node));
+        if (!visibleEntries.length) {
+          host.replaceChildren(Object.assign(document.createElement("div"), {
+            className: "my-strains-graph-empty",
+            textContent: "No ancestors have at least two segments wider than 2 pixels at this display size."
+          }));
+          return;
+        }
         const rowCount=normal.length+origins.length+(origins.length&&normal.length?2:0);
         const height=48+rowCount*lineHeight;
         const svg=svgElement("svg",{viewBox:`0 0 ${width} ${height}`,role:"img","aria-label":"Good and Bad ancestral contribution comparison"});
