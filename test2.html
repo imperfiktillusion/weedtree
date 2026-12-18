@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- WeedTree v5.2.040 -->
+<!-- WeedTree v5.2.042 -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -1872,7 +1872,7 @@
           <div id="myStrainsTotals" class="my-strains-totals" aria-live="polite"></div>
           <div class="my-strains-library-scroll"><div id="myStrainsList" class="my-strains-list"></div></div>
         </div>
-        <div class="my-strains-graph-pane"><div class="my-strains-panel-heading"><h3>Common Ancestry</h3><div class="my-strains-thresholds"><label class="my-strains-threshold" for="myStrainsPillThreshold"><span>Minimum ancestry from a common ancestor</span><input id="myStrainsPillThreshold" type="range" min="0" max="50" step="1" value="2" /><output id="myStrainsPillThresholdValue" for="myStrainsPillThreshold">2%</output></label><label class="my-strains-threshold" for="myStrainsThreshold"><span>Minimum ancestry across all selected strains</span><input id="myStrainsThreshold" type="range" min="0" max="50" step="1" value="2" /><output id="myStrainsThresholdValue" for="myStrainsThreshold">2%</output></label></div></div><p class="my-strains-graph-description">The segments in each row represent that ancestor’s contribution to individual liked (green) or disliked (pink) strains and products, with larger contributions closest to the centre. The star indicates the difference between the two groups, coloured by ancestral dominance.</p><div id="myStrainsGraph" aria-live="polite"></div></div>
+        <div class="my-strains-graph-pane"><div class="my-strains-panel-heading"><h3>Common Ancestry</h3><div class="my-strains-thresholds"><label class="my-strains-threshold" for="myStrainsPillThreshold"><span>Minimum ancestry from a common ancestor</span><input id="myStrainsPillThreshold" type="range" min="0" max="50" step="1" value="0" /><output id="myStrainsPillThresholdValue" for="myStrainsPillThreshold">0%</output></label><label class="my-strains-threshold" for="myStrainsThreshold"><span>Minimum ancestry across all selected strains</span><input id="myStrainsThreshold" type="range" min="0" max="50" step="1" value="0" /><output id="myStrainsThresholdValue" for="myStrainsThreshold">0%</output></label></div></div><p class="my-strains-graph-description">The segments in each row represent that ancestor’s contribution to individual liked (green) or disliked (pink) strains and products, with larger contributions closest to the centre. The star indicates the difference between the two groups, coloured by ancestral dominance.</p><div id="myStrainsGraph" aria-live="polite"></div></div>
       </div>
     </section>
 
@@ -9653,8 +9653,8 @@
       // Compare mode selections and of the source spreadsheet.
       const MY_STRAINS_STORAGE_KEY = "weedtree.myStrains.ratings.v1";
       const myStrainsRatings = new Map();
-      let myStrainsContributionThreshold = 2;
-      let myStrainsPillContributionThreshold = 2;
+      let myStrainsContributionThreshold = 0;
+      let myStrainsPillContributionThreshold = 0;
       // Face contours traced from the supplied original reference images,
       // mapped to a 24x24 vector canvas; colours are applied in CSS.
       const MY_STRAINS_FACE_BASE = '<ellipse class="face-outer" cx="12" cy="12" rx="11.91" ry="10.30"/><ellipse class="face-disc" cx="12" cy="12" rx="9.68" ry="8.05"/><ellipse class="face-feature" cx="8.55" cy="9.27" rx="2.22" ry="2.05"/><ellipse class="face-feature" cx="15.45" cy="9.27" rx="2.22" ry="2.05"/>';
@@ -9680,24 +9680,26 @@
         }
       }
 
-      // Prefer a shorter initial graph (~20 rows), preserving individual
-      // ancestry detail. This is an initial view, not a hard row limit.
+      // Show all qualifying common ancestry while it fits the initial graph.
+      // Only introduce filtering if the selection produces more than 20 rows.
       const MY_STRAINS_TARGET_ROWS = 20;
       function chooseMyStrainsAutomaticThresholds(contributions, target = MY_STRAINS_TARGET_ROWS) {
         function countRows(pill, overall) {
           return contributions.filter(row => row.average >= overall &&
             row.values.filter(value => value >= pill).length >= 2).length;
         }
-        // Keep the 2% individual threshold if the row-average threshold alone
-        // can produce a readable view. Avoid choosing settings that exceed the
-        // target when a threshold can keep the graph within it.
+        const unfilteredCount = countRows(0, 0);
+        if (unfilteredCount <= target) {
+          return {pill: 0, overall: 0, count: unfilteredCount, underTarget: true};
+        }
+        // First raise the overall average cutoff, preserving all individual
+        // contributions wherever possible. Never discard every eligible row
+        // solely to satisfy the target (e.g. tied averages).
         function bestOverall(pill) {
           let best = null;
           for (let overall = 0; overall <= 50; overall++) {
             const count = countRows(pill, overall);
-            // Do not erase the graph merely to satisfy a target row count.
-            // If all eligible rows tie at the boundary, retain the tied rows.
-            if (count === 0 && contributions.length) continue;
+            if (count === 0) continue;
             const underTarget = count <= target;
             if (!best ||
                 (underTarget && !best.underTarget) ||
@@ -9710,13 +9712,13 @@
           }
           return best || {pill, overall: 0, count: 0, underTarget: true};
         }
-        let best = bestOverall(2);
-        // Only narrow the individual contribution detail when the overall
-        // threshold cannot bring the graph down to the target on its own.
+        let best = bestOverall(0);
+        // Only if the overall slider cannot reduce the graph enough, increase
+        // the individual-contribution cutoff as a secondary strategy.
         if (!best.underTarget) {
-          for (let pill = 3; pill <= 50; pill++) {
+          for (let pill = 1; pill <= 50; pill++) {
             const candidate = bestOverall(pill);
-            if (candidate.count === 0 && best.count > 0) continue;
+            if (candidate.count === 0) continue;
             if (candidate.underTarget) { best = candidate; break; }
             if (candidate.count < best.count) best = candidate;
           }
@@ -9746,8 +9748,8 @@
         const selected = getMyStrainsEntries(libraryNodes)
           .filter(entry => myStrainsRatings.get(entry.key) === "Good" || myStrainsRatings.get(entry.key) === "Bad");
         if (!selected.length) {
-          myStrainsContributionThreshold = 2;
-          myStrainsPillContributionThreshold = 2;
+          myStrainsContributionThreshold = 0;
+          myStrainsPillContributionThreshold = 0;
           updateMyStrainsThresholdControls();
           return;
         }
