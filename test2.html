@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- WeedTree v5.2.032 -->
+<!-- WeedTree v5.2.033 -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -77,7 +77,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.032";
+      const WEEDTREE_VERSION = "5.2.033";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -1869,7 +1869,7 @@
           <div id="myStrainsTotals" class="my-strains-totals" aria-live="polite"></div>
           <div class="my-strains-library-scroll"><div id="myStrainsList" class="my-strains-list"></div></div>
         </div>
-        <div class="my-strains-graph-pane"><div class="my-strains-panel-heading"><h3>Liked vs Disliked Ancestry</h3><label class="my-strains-threshold" for="myStrainsThreshold">Min. contribution <input id="myStrainsThreshold" type="range" min="0" max="50" step="1" value="2" /><output id="myStrainsThresholdValue" for="myStrainsThreshold">2%</output></label></div><p class="my-strains-graph-description">The segments in each row represent that ancestor’s contribution to individual liked (green) or disliked (pink) strains and products, with larger contributions closest to the centre. The star indicates the difference between the two groups, coloured by ancestral dominance.</p><div id="myStrainsGraph" aria-live="polite"></div></div>
+        <div class="my-strains-graph-pane"><div class="my-strains-panel-heading"><h3>Liked vs Disliked Ancestry</h3><label class="my-strains-threshold" for="myStrainsThreshold">Min. average contribution <input id="myStrainsThreshold" type="range" min="0" max="50" step="1" value="2" /><output id="myStrainsThresholdValue" for="myStrainsThreshold">2%</output></label></div><p class="my-strains-graph-description">The segments in each row represent that ancestor’s contribution to individual liked (green) or disliked (pink) strains and products, with larger contributions closest to the centre. The star indicates the difference between the two groups, coloured by ancestral dominance.</p><div id="myStrainsGraph" aria-live="polite"></div></div>
       </div>
     </section>
 
@@ -10024,31 +10024,38 @@
           return;
         }
         const rowsByAncestor = new Map();
+        const selectionCount = groups.Good.length + groups.Bad.length;
+        const minimumPillContribution = 2; // Fixed original-contribution minimum, independent of the row slider.
         for (const group of ["Good", "Bad"]) {
           const nodes = groups[group];
           for (const node of nodes) {
             const contributions = calculateAncestorContributions(node, chartState.nodes, chartState.indexes);
             for (const [id, value] of contributions) {
               if (value <= 0) continue;
-              if (!rowsByAncestor.has(id)) rowsByAncestor.set(id, {node: chartState.indexes.nodesById.get(id), Good:[], Bad:[]});
-              // Threshold the original contribution, not the group-averaged width.
-              // The slider changes only visibility, not the underlying genealogy.
-              if (value >= myStrainsContributionThreshold) rowsByAncestor.get(id)[group].push(value / nodes.length);
+              if (!rowsByAncestor.has(id)) rowsByAncestor.set(id, {
+                node: chartState.indexes.nodesById.get(id), Good:[], Bad:[], totalContribution: 0
+              });
+              const row = rowsByAncestor.get(id);
+              // Row visibility uses the ancestor's average across *all* selected
+              // strains/products (including zeros), regardless of Good/Bad.
+              row.totalContribution += value;
+              // Individual pills retain the original fixed 2% cutoff; their
+              // widths remain group-averaged and independent of the slider.
+              if (value >= minimumPillContribution) row[group].push(value / nodes.length);
             }
           }
         }
         const entries = [...rowsByAncestor.values()].map((row) => {
-          const filtered = {node: row.node};
-          // Values were thresholded using their original contribution above;
-          // these normalized widths still express contribution to group average.
+          const filtered = {node: row.node, averageContribution: row.totalContribution / selectionCount};
           for (const group of ["Good", "Bad"]) filtered[group] = row[group].sort((a,b) => b-a);
-          // Both star position and row ordering use precisely the pills
-          // whose source contribution met the 2% minimum.
+          // Stars and their order continue to use only the displayed pills.
           filtered.good = filtered.Good.reduce((a,b)=>a+b,0);
           filtered.bad = filtered.Bad.reduce((a,b)=>a+b,0);
           filtered.delta = filtered.good-filtered.bad;
           return filtered;
-        }).filter((row) => row.node && row.Good.length+row.Bad.length >= 2);
+        }).filter((row) => row.node &&
+          row.averageContribution >= myStrainsContributionThreshold &&
+          row.Good.length+row.Bad.length >= 2);
         // Positive differences (Good) first, negative differences (Bad) last.
         // Origins are sorted by this same rule in their own section.
         entries.sort((a,b) => b.delta-a.delta || a.node.name.localeCompare(b.node.name));
@@ -10060,7 +10067,7 @@
         const origins = entries.filter((row) => isPreferenceOrigin(row.node));
         if (!entries.length) {
           host.replaceChildren(Object.assign(document.createElement("div"), {
-            className: "my-strains-graph-empty", textContent: `No ancestors meet the ${myStrainsContributionThreshold}% contribution and two-contributor limits.`
+            className: "my-strains-graph-empty", textContent: `No ancestors meet the ${myStrainsContributionThreshold}% average contribution and two-contributor limits.`
           }));
           return;
         }
