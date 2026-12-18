@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- WeedTree v5.2.046 -->
+<!-- WeedTree v5.2.047 -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -77,7 +77,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.046";
+      const WEEDTREE_VERSION = "5.2.047";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -9695,61 +9695,69 @@
         }
       }
 
-      // Choose the lowest percentage thresholds that fit the real graph height.
-      // The graph uses 27px per ancestor, and two additional row-heights when
-      // both normal ancestry and Origins are present. No Good/Bad difference
-      // is used to determine visibility.
-      function chooseMyStrainsAutomaticThresholds(contributions, availableHeight) {
-        const rowHeight = 27;
-        const graphPadding = 48;
-        const targetHeight = Math.max(0, availableHeight);
-        function visibleRows(pill, overall) {
-          const rows = contributions.filter(row => row.average >= overall &&
-            row.values.filter(value => value >= pill).length >= 2);
-          const normal = rows.some(row => !row.origin);
-          const origins = rows.some(row => row.origin);
-          return {count: rows.length, height: graphPadding +
-            (rows.length + (normal && origins ? 2 : 0)) * rowHeight};
-        }
-        const original = visibleRows(0, 0);
-        if (original.height <= targetHeight || original.count === 0) {
-          return {pill: 0, overall: 0, count: original.count};
-        }
-        // Preserve individual segment detail first; raise the overall threshold
-        // only as far as necessary to fit within the actual pane.
-        let smallestNonempty = null;
-        for (let overall = 0; overall <= 50; overall++) {
-          const result = visibleRows(0, overall);
-          if (!result.count) continue;
-          if (!smallestNonempty || result.count < smallestNonempty.count) {
-            smallestNonempty = {pill:0, overall, count:result.count};
-          }
-          if (result.height <= targetHeight) return {pill:0, overall, count:result.count};
-        }
-        // Only if overall filtering alone cannot fit, adjust the individual
-        // threshold as a last resort. Never force the graph entirely empty.
-        for (let pill = 1; pill <= 50; pill++) {
-          for (let overall = 0; overall <= 50; overall++) {
-            const result = visibleRows(pill, overall);
-            if (!result.count) continue;
-            if (!smallestNonempty || result.count < smallestNonempty.count) {
-              smallestNonempty = {pill, overall, count:result.count};
-            }
-            if (result.height <= targetHeight) return {pill, overall, count:result.count};
-          }
-        }
-        return smallestNonempty || {pill:0, overall:0, count:original.count};
-      }
-
+      // Test each candidate against the SVG actually rendered at the current
+      // pane width, font metrics, and layout. The height estimate previously
+      // used here could reject thresholds whose graphs visibly fitted.
       function getMyStrainsAvailableGraphHeight() {
         const pane = document.querySelector(".my-strains-graph-pane");
         const host = document.getElementById("myStrainsGraph");
         if (!pane || !host || pane.clientHeight === 0) return 0;
-        // Account for the heading, slider controls, explanation, panel padding,
-        // and the scrolling offset, without measuring the SVG's own height.
         const hostTop = host.getBoundingClientRect().top -
           pane.getBoundingClientRect().top + pane.scrollTop;
         return Math.max(0, pane.clientHeight - hostTop - 10);
+      }
+
+      function chooseMyStrainsAutomaticThresholds() {
+        const host = document.getElementById("myStrainsGraph");
+        const availableHeight = getMyStrainsAvailableGraphHeight();
+        if (!host || availableHeight <= 0) return null;
+        const cache = new Map();
+        function probe(pill, overall) {
+          const key = `${pill}:${overall}`;
+          if (cache.has(key)) return cache.get(key);
+          myStrainsPillContributionThreshold = pill;
+          myStrainsContributionThreshold = overall;
+          renderMyStrainsGraph();
+          const svg = host.querySelector("svg");
+          const count = svg ? svg.querySelectorAll(".my-strains-graph-row").length : 0;
+          // getBoundingClientRect measures the SVG as actually painted, rather
+          // than inferring its CSS height from a nominal row count.
+          const fits = count > 0 && svg.getBoundingClientRect().height <= availableHeight + 0.5;
+          const result = {pill, overall, count, fits};
+          cache.set(key, result);
+          return result;
+        }
+        const unfiltered = probe(0, 0);
+        if (!unfiltered.count) return unfiltered;
+        let bestNonempty = unfiltered;
+        // Minimise individual filtering first. For each individual threshold,
+        // find the LOWEST whole-row threshold whose rendered graph fits.
+        for (let pill = 0; pill <= 50; pill++) {
+          const first = probe(pill, 0);
+          if (first.fits) return first;
+          if (first.count && (!bestNonempty || first.count < bestNonempty.count)) bestNonempty = first;
+          // Some high thresholds yield no rows. Restrict the search to the
+          // highest threshold that still has a nonempty graph.
+          let low = 0, high = 50;
+          while (low < high) {
+            const mid = Math.ceil((low + high) / 2);
+            if (probe(pill, mid).count > 0) low = mid;
+            else high = mid - 1;
+          }
+          const last = probe(pill, low);
+          if (last.count && (!bestNonempty || last.count < bestNonempty.count)) bestNonempty = last;
+          if (!last.fits) continue;
+          // The row set can only shrink as this threshold increases. A binary
+          // search therefore finds the least restrictive setting that fits.
+          let left = 0, right = low;
+          while (left < right) {
+            const mid = Math.floor((left + right) / 2);
+            if (probe(pill, mid).fits) right = mid;
+            else left = mid + 1;
+          }
+          return probe(pill, left);
+        }
+        return bestNonempty || probe(0, 0);
       }
 
       let myStrainsThresholdsManuallyAdjusted = false;
@@ -9772,43 +9780,17 @@
 
       function autoTuneMyStrainsThresholds() {
         if (!chartState.isPrepared) return;
+        const chosen = chooseMyStrainsAutomaticThresholds();
+        // The pane is not measurable while the popup is hidden; defer tuning
+        // until it is open rather than choosing thresholds from zero height.
+        if (!chosen) return;
         myStrainsThresholdsManuallyAdjusted = false;
-        const libraryNodes = chartState.nodes.filter(node =>
-          !isMyStrainsVariantOnlyBase(node) && !isMyStrainsNamePlaceholder(node));
-        const selected = getMyStrainsEntries(libraryNodes)
-          .filter(entry => myStrainsRatings.get(entry.key) === "Good" || myStrainsRatings.get(entry.key) === "Bad");
-        if (!selected.length) {
-          myStrainsContributionThreshold = 0;
-          myStrainsPillContributionThreshold = 0;
-          updateMyStrainsThresholdControls();
-          return;
-        }
-        const rows = new Map();
-        for (const entry of selected) {
-          const ancestry = getMyStrainsAncestralContributions(entry.node);
-          for (const [id, value] of ancestry) {
-            if (value <= 0 || !chartState.indexes.nodesById.has(id) ||
-                isMyStrainsNamePlaceholder(chartState.indexes.nodesById.get(id))) continue;
-            if (!rows.has(id)) rows.set(id, {sum:0,values:[]});
-            const row = rows.get(id);
-            row.sum += value;
-            row.values.push(value);
-          }
-        }
-        const observations = [...rows.entries()].map(([id, row]) => {
-          const node = chartState.indexes.nodesById.get(id);
-          return {
-            average: row.sum / selected.length,
-            values: row.values,
-            origin: getSpecialType(node) === "origin" ||
-              (isUnknownIdentity(node) && node.parents.length === 0)
-          };
-        });
-        const chosen = chooseMyStrainsAutomaticThresholds(
-          observations, getMyStrainsAvailableGraphHeight());
         myStrainsContributionThreshold = chosen.overall;
         myStrainsPillContributionThreshold = chosen.pill;
         updateMyStrainsThresholdControls();
+        // A probe can leave a different candidate rendered; synchronise the
+        // visible graph with the selected thresholds before returning.
+        renderMyStrainsGraph();
       }
 
       function setMyStrainsRating(name, rating) {
