@@ -9680,53 +9680,45 @@
         }
       }
 
-      // Choose readable initial thresholds from the actual selected ancestry.
-      // Rows count equally (including Origins); neither Good/Bad difference nor
-      // individual product identity affects whether a row qualifies.
-      const MY_STRAINS_TARGET_ROWS = 25;
+      // Prefer a shorter initial graph (~20 rows), preserving individual
+      // ancestry detail. This is an initial view, not a hard row limit.
+      const MY_STRAINS_TARGET_ROWS = 20;
       function chooseMyStrainsAutomaticThresholds(contributions, target = MY_STRAINS_TARGET_ROWS) {
-        // Each record contains the ancestor's average contribution across all
-        // selected entries and the original, unaveraged contributions that
-        // determine whether its individual segments qualify.
-        function bestOverallForPill(pill) {
+        function countRows(pill, overall) {
+          return contributions.filter(row => row.average >= overall &&
+            row.values.filter(value => value >= pill).length >= 2).length;
+        }
+        // Keep the 2% individual threshold if the row-average threshold alone
+        // can produce a readable view. Avoid choosing settings that exceed the
+        // target when a threshold can keep the graph within it.
+        function bestOverall(pill) {
           let best = null;
           for (let overall = 0; overall <= 50; overall++) {
-            let count = 0;
-            for (const row of contributions) {
-              if (row.average < overall) continue;
-              let qualifying = 0;
-              for (const value of row.values) {
-                if (value >= pill) {
-                  qualifying++;
-                  if (qualifying >= 2) break;
-                }
-              }
-              if (qualifying >= 2) count++;
-            }
-            const distance = Math.abs(count - target);
-            // When equally close, preserve more rows and use the least restrictive
-            // overall threshold for predictable, non-arbitrary ties.
-            if (!best || distance < best.distance ||
-                (distance === best.distance && count > best.count) ||
-                (distance === best.distance && count === best.count && overall < best.overall)) {
-              best = {pill, overall, count, distance};
+            const count = countRows(pill, overall);
+            // Do not erase the graph merely to satisfy a target row count.
+            // If all eligible rows tie at the boundary, retain the tied rows.
+            if (count === 0 && contributions.length) continue;
+            const underTarget = count <= target;
+            if (!best ||
+                (underTarget && !best.underTarget) ||
+                (underTarget === best.underTarget &&
+                  ((underTarget && count > best.count) ||
+                   (!underTarget && count < best.count) ||
+                   (count === best.count && overall < best.overall)))) {
+              best = {pill, overall, count, underTarget};
             }
           }
-          return best;
+          return best || {pill, overall: 0, count: 0, underTarget: true};
         }
-        // Keep the previously agreed 2% individual cutoff unless changing it
-        // materially improves the initial ~25-row view. Prefer tuning rows.
-        let best = bestOverallForPill(2);
-        if (best.distance > 3) {
-          for (let pill = 0; pill <= 50; pill++) {
-            if (pill === 2) continue;
-            const candidate = bestOverallForPill(pill);
-            const candidateScore = candidate.distance + Math.abs(pill - 2) * 0.25;
-            const bestScore = best.distance + Math.abs(best.pill - 2) * 0.25;
-            if (candidate.distance < best.distance && candidateScore < bestScore &&
-                (candidateScore < bestScore - 0.001 || Math.abs(pill-2)<Math.abs(best.pill-2))) {
-              best = candidate;
-            }
+        let best = bestOverall(2);
+        // Only narrow the individual contribution detail when the overall
+        // threshold cannot bring the graph down to the target on its own.
+        if (!best.underTarget) {
+          for (let pill = 3; pill <= 50; pill++) {
+            const candidate = bestOverall(pill);
+            if (candidate.count === 0 && best.count > 0) continue;
+            if (candidate.underTarget) { best = candidate; break; }
+            if (candidate.count < best.count) best = candidate;
           }
         }
         return best;
@@ -9737,6 +9729,15 @@
         document.getElementById("myStrainsThresholdValue").textContent = `${myStrainsContributionThreshold}%`;
         document.getElementById("myStrainsPillThreshold").value = String(myStrainsPillContributionThreshold);
         document.getElementById("myStrainsPillThresholdValue").textContent = `${myStrainsPillContributionThreshold}%`;
+      }
+
+      // The common-ancestry graph compares ancestors OF the selections, not
+      // the selected strain's automatic 100% self-entry. A selected strain can
+      // still appear as an ancestor when it is in another selection's lineage.
+      function getMyStrainsAncestralContributions(node) {
+        const ancestry = calculateAncestorContributions(node, chartState.nodes, chartState.indexes);
+        ancestry.delete(node.id);
+        return ancestry;
       }
 
       function autoTuneMyStrainsThresholds() {
@@ -9752,7 +9753,7 @@
         }
         const rows = new Map();
         for (const entry of selected) {
-          const ancestry = calculateAncestorContributions(entry.node, chartState.nodes, chartState.indexes);
+          const ancestry = getMyStrainsAncestralContributions(entry.node);
           for (const [id, value] of ancestry) {
             if (value <= 0 || !chartState.indexes.nodesById.has(id)) continue;
             if (!rows.has(id)) rows.set(id, {sum:0,values:[]});
@@ -10038,9 +10039,9 @@
           const rating = myStrainsRatings.get(entry.key);
           if (rating) counts[rating]++;
         });
-        const libraryLabel = nzOnly ? "products" : selectedOnly ? "reviewed entries" : "strains";
+        const selectedCount = counts.Good + counts.Bad;
         document.getElementById("myStrainsTotals").textContent =
-          `${available.length} ${libraryLabel} in library, ${matches.length} shown · Good ${counts.Good} · Bad ${counts.Bad}`;
+          `${libraryNodes.length} strains in library · ${matches.length} shown · ${selectedCount} selected · Good ${counts.Good} · Bad ${counts.Bad}`;
         const fragment = document.createDocumentFragment();
         matches.forEach((entry) => {
           const {node} = entry;
@@ -10126,7 +10127,7 @@
         for (const group of ["Good", "Bad"]) {
           const nodes = groups[group];
           for (const node of nodes) {
-            const contributions = calculateAncestorContributions(node, chartState.nodes, chartState.indexes);
+            const contributions = getMyStrainsAncestralContributions(node);
             for (const [id, value] of contributions) {
               if (value <= 0) continue;
               if (!rowsByAncestor.has(id)) rowsByAncestor.set(id, {
