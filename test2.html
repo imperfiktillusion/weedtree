@@ -76,7 +76,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.029";
+      const WEEDTREE_VERSION = "5.2.030";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -9959,16 +9959,20 @@
             for (const [id, value] of contributions) {
               if (value <= 0) continue;
               if (!rowsByAncestor.has(id)) rowsByAncestor.set(id, {node: chartState.indexes.nodesById.get(id), Good:[], Bad:[]});
-              rowsByAncestor.get(id)[group].push(value / nodes.length);
+              // Apply the 2% minimum to the original ancestry contribution,
+              // before group-average normalization. Adding an unrelated review
+              // must not make an existing ancestor contribution disappear.
+              if (value >= 2) rowsByAncestor.get(id)[group].push(value / nodes.length);
             }
           }
         }
-        const minimumPill = 2;
         const entries = [...rowsByAncestor.values()].map((row) => {
           const filtered = {node: row.node};
-          for (const group of ["Good", "Bad"]) filtered[group] = row[group].filter((v) => v >= minimumPill).sort((a,b) => b-a);
+          // Values were thresholded using their original contribution above;
+          // these normalized widths still express contribution to group average.
+          for (const group of ["Good", "Bad"]) filtered[group] = row[group].sort((a,b) => b-a);
           // Both star position and row ordering use precisely the pills
-          // remaining after the 2% visibility threshold.
+          // whose source contribution met the 2% minimum.
           filtered.good = filtered.Good.reduce((a,b)=>a+b,0);
           filtered.bad = filtered.Bad.reduce((a,b)=>a+b,0);
           filtered.delta = filtered.good-filtered.bad;
