@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- WeedTree v5.2.032 -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -76,7 +77,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.030";
+      const WEEDTREE_VERSION = "5.2.032";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -426,6 +427,10 @@
       .my-strains-graph-pane { border:1px solid #ddd; border-radius:7px; padding:10px 8px; overflow:auto; }
       .my-strains-panel-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
       .my-strains-panel-heading h3 { margin:0; font-size:1rem; font-weight:600; }
+      .my-strains-heading-buttons { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+      .my-strains-threshold { display:flex; align-items:center; gap:7px; font-size:.8rem; color:#555; white-space:nowrap; }
+      .my-strains-threshold input { width:clamp(70px,9vw,135px); cursor:pointer; accent-color:#555; }
+      .my-strains-threshold output { min-width:2.5em; text-align:right; font-variant-numeric:tabular-nums; }
       .my-strains-clear { white-space:nowrap; border:1px solid #aaa; border-radius:5px; background:#fff; color:#434343; padding:5px 9px; font:inherit; font-size:.8rem; cursor:pointer; }
       .my-strains-clear:hover { background:#eee; }
       .my-strains-graph-description { margin:0 0 11px; color:#666; font-size:.76rem; line-height:1.4; }
@@ -1663,8 +1668,8 @@
           >
             Compare strains
           </button>
-          <button type="button" class="header-mode-option" data-selection-mode="my" aria-pressed="false">My Strains</button>
         </div>
+        <button type="button" class="btn header-desktop-control" data-my-strains-open>My Strains</button>
         <button id="btn2" class="btn go-to-strain-button" type="button" aria-label="Go to strain" aria-keyshortcuts="/" title="Go to strain (/)">
           <svg class="search-button-icon" viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="10.5" cy="10.5" r="6.5"></circle>
@@ -1705,11 +1710,11 @@
               <div class="header-mode-toggle" role="group" aria-label="Strain selection mode">
                 <button type="button" class="header-mode-option is-active" data-selection-mode="single" aria-pressed="true">Single strain</button>
                 <button type="button" class="header-mode-option" data-selection-mode="compare" aria-pressed="false">Compare strains</button>
-                <button type="button" class="header-mode-option" data-selection-mode="my" aria-pressed="false">My Strains</button>
               </div>
             </div>
 
             <div class="header-menu-section header-menu-actions">
+              <button type="button" class="btn header-menu-action" data-my-strains-open>My Strains</button>
               <button class="btn header-menu-action fullscreen-action" type="button" data-fullscreen-action>
                 <span data-fullscreen-label>Full screen</span>
               </button>
@@ -1860,11 +1865,11 @@
       </div>
       <div class="my-strains-workspace">
         <div class="my-strains-library-pane">
-          <div class="my-strains-panel-heading"><h3>Library</h3><button id="myStrainsClear" class="my-strains-clear" type="button">Clear selections</button></div>
+          <div class="my-strains-panel-heading"><h3>Library</h3><div class="my-strains-heading-buttons"><select id="myStrainsSavedSelections" class="my-strains-clear" aria-label="Save or load a named selection"><option value="">Saved selections…</option><option value="__save__">Save current selection…</option></select><button id="myStrainsClear" class="my-strains-clear" type="button">Clear selections</button></div></div>
           <div id="myStrainsTotals" class="my-strains-totals" aria-live="polite"></div>
           <div class="my-strains-library-scroll"><div id="myStrainsList" class="my-strains-list"></div></div>
         </div>
-        <div class="my-strains-graph-pane"><div class="my-strains-panel-heading"><h3>Liked vs Disliked Ancestry</h3></div><p class="my-strains-graph-description">The segments in each row represent that ancestor’s contribution to individual liked (green) or disliked (pink) strains and products, with larger contributions closest to the centre. The star indicates the difference between the two groups, coloured by ancestral dominance.</p><div id="myStrainsGraph" aria-live="polite"></div></div>
+        <div class="my-strains-graph-pane"><div class="my-strains-panel-heading"><h3>Liked vs Disliked Ancestry</h3><label class="my-strains-threshold" for="myStrainsThreshold">Min. contribution <input id="myStrainsThreshold" type="range" min="0" max="50" step="1" value="2" /><output id="myStrainsThresholdValue" for="myStrainsThreshold">2%</output></label></div><p class="my-strains-graph-description">The segments in each row represent that ancestor’s contribution to individual liked (green) or disliked (pink) strains and products, with larger contributions closest to the centre. The star indicates the difference between the two groups, coloured by ancestral dominance.</p><div id="myStrainsGraph" aria-live="polite"></div></div>
       </div>
     </section>
 
@@ -9645,6 +9650,7 @@
       // Compare mode selections and of the source spreadsheet.
       const MY_STRAINS_STORAGE_KEY = "weedtree.myStrains.ratings.v1";
       const myStrainsRatings = new Map();
+      let myStrainsContributionThreshold = 2;
       // Face contours traced from the supplied original reference images,
       // mapped to a 24x24 vector canvas; colours are applied in CSS.
       const MY_STRAINS_FACE_BASE = '<ellipse class="face-outer" cx="12" cy="12" rx="11.91" ry="10.30"/><ellipse class="face-disc" cx="12" cy="12" rx="9.68" ry="8.05"/><ellipse class="face-feature" cx="8.55" cy="9.27" rx="2.22" ry="2.05"/><ellipse class="face-feature" cx="15.45" cy="9.27" rx="2.22" ry="2.05"/>';
@@ -9680,6 +9686,72 @@
         }
         renderMyStrainsLibrary();
         renderMyStrainsGraph();
+      }
+
+      // Named selection snapshots are stored in this browser separately from
+      // the active set. Saving a snapshot never changes the active ratings.
+      const MY_STRAINS_SNAPSHOTS_KEY = "weedtree.myStrains.namedSelections.v1";
+      const myStrainsSnapshots = new Map();
+      function loadMyStrainsSnapshots() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(MY_STRAINS_SNAPSHOTS_KEY) || "{}");
+          if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
+          for (const [name, ratings] of Object.entries(saved)) {
+            if (!name.trim() || !ratings || typeof ratings !== "object" || Array.isArray(ratings)) continue;
+            if (Object.entries(ratings).every(([key, rating]) =>
+                key && (rating === "Good" || rating === "Bad"))) {
+              myStrainsSnapshots.set(name, ratings);
+            }
+          }
+        } catch (error) {
+          console.warn("Could not restore named My Strains selections.", error);
+        }
+      }
+      function renderMyStrainsSavedSelections() {
+        const select = document.getElementById("myStrainsSavedSelections");
+        select.replaceChildren();
+        select.add(new Option("Saved selections…", ""));
+        select.add(new Option("Save current selection…", "__save__"));
+        for (const name of [...myStrainsSnapshots.keys()].sort((a, b) => a.localeCompare(b))) {
+          select.add(new Option(name, name));
+        }
+        select.value = "";
+      }
+      function saveNamedMyStrainsSelection() {
+        const proposed = window.prompt("Name this selection:");
+        if (proposed === null) return;
+        const name = proposed.trim();
+        if (!name || name.length > 100) {
+          window.alert("Enter a selection name between 1 and 100 characters.");
+          return;
+        }
+        if (myStrainsSnapshots.has(name) &&
+            !window.confirm(`Replace the saved selection “${name}”?`)) return;
+        const snapshot = Object.fromEntries(myStrainsRatings);
+        const next = new Map(myStrainsSnapshots);
+        next.set(name, snapshot);
+        try {
+          localStorage.setItem(MY_STRAINS_SNAPSHOTS_KEY, JSON.stringify(Object.fromEntries(next)));
+          myStrainsSnapshots.clear();
+          next.forEach((ratings, key) => myStrainsSnapshots.set(key, ratings));
+          renderMyStrainsSavedSelections();
+        } catch (error) {
+          window.alert("Could not save this selection in browser storage.");
+        }
+      }
+      function restoreNamedMyStrainsSelection(name) {
+        const snapshot = myStrainsSnapshots.get(name);
+        if (!snapshot) return;
+        if (!window.confirm(`Load “${name}” and replace the current selections?`)) return;
+        try {
+          localStorage.setItem(MY_STRAINS_STORAGE_KEY, JSON.stringify(snapshot));
+          myStrainsRatings.clear();
+          Object.entries(snapshot).forEach(([key, rating]) => myStrainsRatings.set(key, rating));
+          renderMyStrainsLibrary();
+          renderMyStrainsGraph();
+        } catch (error) {
+          window.alert("Could not load this selection into browser storage.");
+        }
       }
 
       function getMyStrainsProducts(node) {
@@ -9959,10 +10031,9 @@
             for (const [id, value] of contributions) {
               if (value <= 0) continue;
               if (!rowsByAncestor.has(id)) rowsByAncestor.set(id, {node: chartState.indexes.nodesById.get(id), Good:[], Bad:[]});
-              // Apply the 2% minimum to the original ancestry contribution,
-              // before group-average normalization. Adding an unrelated review
-              // must not make an existing ancestor contribution disappear.
-              if (value >= 2) rowsByAncestor.get(id)[group].push(value / nodes.length);
+              // Threshold the original contribution, not the group-averaged width.
+              // The slider changes only visibility, not the underlying genealogy.
+              if (value >= myStrainsContributionThreshold) rowsByAncestor.get(id)[group].push(value / nodes.length);
             }
           }
         }
@@ -9989,7 +10060,7 @@
         const origins = entries.filter((row) => isPreferenceOrigin(row.node));
         if (!entries.length) {
           host.replaceChildren(Object.assign(document.createElement("div"), {
-            className: "my-strains-graph-empty", textContent: "No ancestors meet the 2% contribution and two-contributor limits."
+            className: "my-strains-graph-empty", textContent: `No ancestors meet the ${myStrainsContributionThreshold}% contribution and two-contributor limits.`
           }));
           return;
         }
@@ -10076,6 +10147,21 @@
 
       function setupMyStrainsWorkspace() {
         loadMyStrainsRatings();
+        const threshold = document.getElementById("myStrainsThreshold");
+        threshold.addEventListener("input", () => {
+          myStrainsContributionThreshold = Number(threshold.value);
+          document.getElementById("myStrainsThresholdValue").textContent = `${myStrainsContributionThreshold}%`;
+          renderMyStrainsGraph();
+        });
+        loadMyStrainsSnapshots();
+        renderMyStrainsSavedSelections();
+        document.getElementById("myStrainsSavedSelections").addEventListener("change", (event) => {
+          const value = event.target.value;
+          // Reset immediately so selecting the same saved item again works.
+          event.target.value = "";
+          if (value === "__save__") saveNamedMyStrainsSelection();
+          else if (value) restoreNamedMyStrainsSelection(value);
+        });
         const selectedOnlyButton = document.getElementById("myStrainsSelectedOnly");
         selectedOnlyButton.addEventListener("click", () => {
           selectedOnlyButton.setAttribute("aria-pressed", String(selectedOnlyButton.getAttribute("aria-pressed") !== "true"));
@@ -10142,6 +10228,9 @@
           button.addEventListener("click", () =>
             setSelectionMode(button.dataset.selectionMode),
           );
+        });
+        document.querySelectorAll("[data-my-strains-open]").forEach((button) => {
+          button.addEventListener("click", () => setSelectionMode("my"));
         });
 
         document
