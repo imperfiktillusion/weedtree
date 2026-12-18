@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- WeedTree v5.2.045 -->
+<!-- WeedTree v5.2.046 -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -77,7 +77,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.045";
+      const WEEDTREE_VERSION = "5.2.046";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -419,6 +419,9 @@
       .my-strains-graph-row.is-related-hover .my-strains-graph-label,
       .my-strains-graph-row:focus-visible .my-strains-graph-label { font-weight:700; }
       .my-strains-totals { flex:0 0 auto; color:#666; font-size:.83rem; margin:4px 0 10px; }
+      .my-strains-medical-source { flex:0 0 auto; margin:0 0 9px; color:#666; font-size:.72rem; line-height:1.4; }
+      .my-strains-medical-source[hidden] { display:none; }
+      .my-strains-medical-source a { color:inherit; text-decoration:underline; }
       .my-strains-workspace { display:grid; grid-template-columns:minmax(280px, .95fr) minmax(340px, 1.05fr); gap:14px; flex:1 1 auto; min-height:0; }
       .my-strains-library-pane, .my-strains-graph-pane { min-width:0; min-height:0; }
       .my-strains-library-pane { border:1px solid #ddd; border-radius:7px; padding:8px; display:flex; flex-direction:column; overflow:hidden; }
@@ -1863,7 +1866,7 @@
     <section id="myStrainsPopup" class="popup" role="dialog" aria-modal="true" aria-labelledby="myStrainsTitle" tabindex="-1">
       <div class="my-strains-heading">
         <h2 id="myStrainsTitle">My Strains</h2>
-        <button id="myStrainsClose" class="btn" type="button" aria-label="Close My Strains">Close ×</button>
+        <button id="myStrainsClose" class="my-strains-clear" type="button" aria-label="Close My Strains">Close ×</button>
       </div>
       <div class="my-strains-actions">
         <select id="myStrainsSort" aria-label="Sort My Strains library">
@@ -1880,6 +1883,7 @@
         <div class="my-strains-library-pane">
           <div class="my-strains-panel-heading"><h3>Library</h3><div class="my-strains-heading-buttons"><div class="my-strains-saved-menu"><button id="myStrainsSavedSelections" class="my-strains-clear my-strains-saved-trigger" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="myStrainsSavedList">Saved selections… <span aria-hidden="true">▾</span></button><div id="myStrainsSavedList" class="my-strains-saved-list" hidden></div></div><button id="myStrainsClear" class="my-strains-clear" type="button">Clear selections</button></div></div>
           <div id="myStrainsTotals" class="my-strains-totals" aria-live="polite"></div>
+          <p id="myStrainsMedicalSource" class="my-strains-medical-source" hidden>List of products taken from the publicly available <a href="https://www.health.govt.nz/regulation-legislation/medicinal-cannabis/information-for-health-professionals/minimum-quality-standard-medicinal-cannabis-products" target="_blank" rel="noopener noreferrer">Ministry of Health list of medicinal cannabis products that meet the minimum quality standard</a>.</p>
           <div class="my-strains-library-scroll"><div id="myStrainsList" class="my-strains-list"></div></div>
         </div>
         <div class="my-strains-graph-pane"><div class="my-strains-panel-heading"><h3>Common Ancestry</h3><div class="my-strains-thresholds"><label class="my-strains-threshold" for="myStrainsPillThreshold"><span>Minimum ancestry from a common ancestor</span><input id="myStrainsPillThreshold" type="range" min="0" max="50" step="1" value="0" /><output id="myStrainsPillThresholdValue" for="myStrainsPillThreshold">0%</output></label><label class="my-strains-threshold" for="myStrainsThreshold"><span>Minimum ancestry across all selected strains</span><input id="myStrainsThreshold" type="range" min="0" max="50" step="1" value="0" /><output id="myStrainsThresholdValue" for="myStrainsThreshold">0%</output></label></div></div><p class="my-strains-graph-description">Each segment shows how much ancestry a selected strain or product inherits from the ancestor named in that row. Green represents liked, pink disliked, and larger contributions sit nearer the centre. The star shows the difference between the groups’ average contributions; its colour indicates ancestral dominance.</p><div id="myStrainsGraph" aria-live="polite"></div></div>
@@ -10084,6 +10088,7 @@
         const search = document.getElementById("myStrainsSearch").value.trim().toLowerCase();
         const nzOnly = document.getElementById("myStrainsMedical").getAttribute("aria-pressed") === "true";
         const selectedOnly = document.getElementById("myStrainsSelectedOnly").getAttribute("aria-pressed") === "true";
+        document.getElementById("myStrainsMedicalSource").hidden = !nzOnly;
         const selectedSort = document.getElementById("myStrainsSort").value;
         const sortMode = selectedSort === "rating" ? myStrainsPreviousSort : selectedSort;
         const libraryNodes = chartState.nodes.filter((node) =>
