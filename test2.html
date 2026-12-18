@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- WeedTree v5.2.038 -->
+<!-- WeedTree v5.2.039 -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -77,7 +77,7 @@
     <script>
 
       // Release identifier: update this for each delivered WeedTree iteration.
-      const WEEDTREE_VERSION = "5.2.033";
+      const WEEDTREE_VERSION = "5.2.039";
 
       const APP_CONFIG = Object.freeze({
         dataUrl:
@@ -429,8 +429,10 @@
       .my-strains-graph-pane .my-strains-panel-heading { flex-wrap:wrap; }
       .my-strains-panel-heading h3 { margin:0; font-size:1rem; font-weight:600; }
       .my-strains-heading-buttons { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-      .my-strains-threshold { display:flex; align-items:center; gap:7px; font-size:.8rem; color:#555; white-space:nowrap; }
-      .my-strains-threshold input { width:clamp(220px,19vw,280px); max-width:40vw; cursor:pointer; accent-color:#555; }
+      .my-strains-thresholds { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; width:100%; }
+      .my-strains-threshold { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:3px 7px; min-width:0; font-size:.8rem; color:#555; }
+      .my-strains-threshold span { grid-column:1 / -1; }
+      .my-strains-threshold input { width:100%; min-width:0; cursor:pointer; accent-color:#555; }
       .my-strains-threshold output { min-width:2.5em; text-align:right; font-variant-numeric:tabular-nums; }
       .my-strains-clear { white-space:nowrap; border:1px solid #aaa; border-radius:5px; background:#fff; color:#434343; padding:5px 9px; font:inherit; font-size:.8rem; cursor:pointer; }
       .my-strains-clear:hover { background:#eee; }
@@ -1870,7 +1872,7 @@
           <div id="myStrainsTotals" class="my-strains-totals" aria-live="polite"></div>
           <div class="my-strains-library-scroll"><div id="myStrainsList" class="my-strains-list"></div></div>
         </div>
-        <div class="my-strains-graph-pane"><div class="my-strains-panel-heading"><h3>Liked vs Disliked Ancestry</h3><label class="my-strains-threshold" for="myStrainsThreshold">Min. average contribution <input id="myStrainsThreshold" type="range" min="0" max="50" step="1" value="2" /><output id="myStrainsThresholdValue" for="myStrainsThreshold">2%</output></label></div><p class="my-strains-graph-description">The segments in each row represent that ancestor’s contribution to individual liked (green) or disliked (pink) strains and products, with larger contributions closest to the centre. The star indicates the difference between the two groups, coloured by ancestral dominance.</p><div id="myStrainsGraph" aria-live="polite"></div></div>
+        <div class="my-strains-graph-pane"><div class="my-strains-panel-heading"><h3>Liked vs Disliked Ancestry</h3><div class="my-strains-thresholds"><label class="my-strains-threshold" for="myStrainsThreshold"><span>Min. average contribution</span><input id="myStrainsThreshold" type="range" min="0" max="50" step="1" value="2" /><output id="myStrainsThresholdValue" for="myStrainsThreshold">2%</output></label><label class="my-strains-threshold" for="myStrainsPillThreshold"><span>Min. strain contribution</span><input id="myStrainsPillThreshold" type="range" min="0" max="100" step="1" value="2" /><output id="myStrainsPillThresholdValue" for="myStrainsPillThreshold">2%</output></label></div></div><p class="my-strains-graph-description">The segments in each row represent that ancestor’s contribution to individual liked (green) or disliked (pink) strains and products, with larger contributions closest to the centre. The star indicates the difference between the two groups, coloured by ancestral dominance.</p><div id="myStrainsGraph" aria-live="polite"></div></div>
       </div>
     </section>
 
@@ -9652,6 +9654,7 @@
       const MY_STRAINS_STORAGE_KEY = "weedtree.myStrains.ratings.v1";
       const myStrainsRatings = new Map();
       let myStrainsContributionThreshold = 2;
+      let myStrainsPillContributionThreshold = 2;
       // Face contours traced from the supplied original reference images,
       // mapped to a 24x24 vector canvas; colours are applied in CSS.
       const MY_STRAINS_FACE_BASE = '<ellipse class="face-outer" cx="12" cy="12" rx="11.91" ry="10.30"/><ellipse class="face-disc" cx="12" cy="12" rx="9.68" ry="8.05"/><ellipse class="face-feature" cx="8.55" cy="9.27" rx="2.22" ry="2.05"/><ellipse class="face-feature" cx="15.45" cy="9.27" rx="2.22" ry="2.05"/>';
@@ -10026,7 +10029,7 @@
         }
         const rowsByAncestor = new Map();
         const selectionCount = groups.Good.length + groups.Bad.length;
-        const minimumPillContribution = 2; // Fixed original-contribution minimum, independent of the row slider.
+        const minimumPillContribution = myStrainsPillContributionThreshold; // Threshold on original individual ancestry, independent of the row-average slider.
         for (const group of ["Good", "Bad"]) {
           const nodes = groups[group];
           for (const node of nodes) {
@@ -10040,8 +10043,8 @@
               // Row visibility uses the ancestor's average across *all* selected
               // strains/products (including zeros), regardless of Good/Bad.
               row.totalContribution += value;
-              // Individual pills retain the original fixed 2% cutoff; their
-              // widths remain group-averaged and independent of the slider.
+              // Individual pills use their own original-contribution cutoff;
+              // widths remain group-averaged, independent of the row slider.
               if (value >= minimumPillContribution) row[group].push(value / nodes.length);
             }
           }
@@ -10172,6 +10175,12 @@
         threshold.addEventListener("input", () => {
           myStrainsContributionThreshold = Number(threshold.value);
           document.getElementById("myStrainsThresholdValue").textContent = `${myStrainsContributionThreshold}%`;
+          renderMyStrainsGraph();
+        });
+        const pillThreshold = document.getElementById("myStrainsPillThreshold");
+        pillThreshold.addEventListener("input", () => {
+          myStrainsPillContributionThreshold = Number(pillThreshold.value);
+          document.getElementById("myStrainsPillThresholdValue").textContent = `${myStrainsPillContributionThreshold}%`;
           renderMyStrainsGraph();
         });
         loadMyStrainsSnapshots();
